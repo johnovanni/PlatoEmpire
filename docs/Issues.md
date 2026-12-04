@@ -18,7 +18,9 @@ classes in `tests/PlatoEmpire.Tests`.
 | [ISS-005](#iss-005-shipyards-can-build-one-ship-past-the-fleet-limit) | Shipyards can build one ship past the fleet limit | Bug (minor) | Closed |
 | [ISS-006](#iss-006-the-app-has-no-icon) | The app has no icon | Change request | Closed |
 | [ISS-007](#iss-007-the-window-can-open-larger-than-the-screen-with-its-title-bar-out-of-reach) | The window can open larger than the screen, with its title bar out of reach | Bug | Closed |
-| [ISS-008](#iss-008-the-game-cant-be-played-on-a-phone) | The game can't be played on a phone | Change request | Approved (stage 2 of 4 built) |
+| [ISS-008](#iss-008-the-game-cant-be-played-on-a-phone) | The game can't be played on a phone | Change request | Approved (stage 2 of 4: prototype published) |
+| [ISS-009](#iss-009-phone-controls-can-be-lost-when-the-screen-size-changes) | Phone controls can be lost when the screen size changes | Bug | Fixed (awaiting verification) |
+| [ISS-010](#iss-010-on-the-phone-you-can-only-fire-where-youre-steering) | On the phone, you can only fire where you're steering | Change request | Fixed (awaiting verification) |
 
 ---
 
@@ -567,7 +569,7 @@ nothing limits the window to the screen.
 ## ISS-008: The game can't be played on a phone
 
 - **Type:** Change request
-- **Status:** Approved 2026-12-04; in progress. Stage 1 done 2026-12-04; stage 2 built and checked locally, waiting to be published.
+- **Status:** Approved 2026-12-04; in progress. Stage 1 done 2026-12-04; stage 2 published 2026-12-04, waiting for the owner's iPhone try-out.
 - **Reported:** 2026-12-04, by the owner: "What would it take to create a version of PlatoEmpire that I can play on
   my phone?" It must be playable on both iPhone (the owner's phone) and Android.
 
@@ -659,7 +661,7 @@ In four stages, each ending with something the owner can check:
   digit for digit (6.4 / 6.3 / 6.6 / 4.8 worlds; rival wins 0, 2, 6, 11, 13 of 16), so games play out identically.
   The map renders correctly (`--snapshot`).
 
-**Stage 2 (playable prototype): built 2026-12-04; not yet published.**
+**Stage 2 (playable prototype): published 2026-12-04 at https://johnovanni.github.io/PlatoEmpire/; waiting for the owner's iPhone try-out.**
 
 - **Shared session** (`src/PlatoEmpire.Core/Play`): `GameSession` runs the game clock from real time (at most
   0.25 s caught up after a pause, so switching apps doesn't fast-forward the battle), turns screen-independent
@@ -670,7 +672,7 @@ In four stages, each ending with something the owner can check:
 - **Web app** (`src/PlatoEmpire.Web`): Blazor WebAssembly with no Razor pages. `GameInterop.cs` exposes the
   session to JavaScript; `wwwroot/js/game.js` draws the map on a canvas (ported from the Windows map) and handles
   touch:
-  - tap the map to steer there; the same tap sets the aim point (crosshair);
+  - tap the map to steer there (since ISS-010, tapping an enemy ship targets it instead);
   - TORPEDO and PHASER buttons (bottom right; hold to keep firing) fire at the aim point, or straight ahead if
     nothing has been tapped;
   - warp slider and SHIELDS button (bottom left); zoom and PAUSE (top right); energy, hull and shield bars (top
@@ -682,10 +684,15 @@ In four stages, each ending with something the owner can check:
 - **Download:** about 3.3 MB on the first visit if GitHub Pages compresses the files, 8.5 MB if not; cached after
   that.
 - **Publishing:** `.github/workflows/pages.yml` builds the web app and publishes it to
-  `https://johnovanni.github.io/PlatoEmpire/` on changes to main. Waiting for the owner's go-ahead to push and to
-  set the repository's Pages source to "GitHub Actions".
+  `https://johnovanni.github.io/PlatoEmpire/` on changes to main. Pages was turned on (source: GitHub Actions)
+  and the first publication succeeded on 2026-12-04; the live site loads and responds to taps with no errors.
+- **Release signing:** the release workflow now also signs and verifies `PlatoEmpire.Core.dll`, the new DLL that
+  holds the game rules, alongside `PlatoEmpire.exe` and `PlatoEmpire.dll`.
 - **Noted for stage 3:** the welcome message says "(Press H for help.)", which comes from the shared game text and
   doesn't apply on a phone.
+- **After the owner's first try-out (2026-12-04):** fixed ISS-009 (controls lost after zooming; pinch now zooms the
+  map; controls fit smaller screens) and ISS-010 (tap a ship to target it; weapons lead the target), and
+  republished.
 
 ### Open questions
 
@@ -693,3 +700,192 @@ In four stages, each ending with something the owner can check:
 - **Default game on phones:** one rival empire is proposed for shorter sessions (still selectable up to three on
   the setup screen); the owner may prefer another default.
 - **Scope of stage 2:** whether the prototype should be shown before stage 3 starts (recommended).
+
+---
+
+## ISS-009: Phone controls can be lost when the screen size changes
+
+- **Type:** Bug
+- **Status:** Fixed (awaiting verification). Approved 2026-12-04 ("fix both and republish"); fixed and republished
+  2026-12-04.
+- **Reported:** 2026-12-04 by the owner, trying the ISS-008 prototype on an iPhone: "I changed the screen size and lost
+  access to controls."
+- **Related:** ISS-008 (phone version), stage 2.
+
+### Problem
+
+After the screen size changed on the owner's iPhone, the game's controls could no longer be used. Exactly what
+changed isn't known yet (see Open questions).
+
+### Cause
+
+Two likely causes, found while reproducing in the built-in browser:
+
+1. **The controls have fixed sizes and don't adapt to smaller screens.** Buttons, the warp box and the status
+   panel are sized in fixed pixels and pinned to the screen edges, so on a smaller visible area they crowd and
+   overlap. A smaller area happens on small phones, and on any iPhone when Safari's page zoom ("aA" menu) is
+   raised. Reproduced:
+   - at 568×320 (an iPhone SE in landscape, or a larger iPhone zoomed to about 150%), the messages run over the
+     status bars and zoom buttons, and SHIELDS sits against PHASER; still usable;
+   - at 440×210 (a larger iPhone zoomed to about 200%), SHIELDS disappears behind PHASER, the warp box runs into
+     the weapon buttons and almost no map is left.
+2. **Pinch-zooming.** iPhone Safari lets users pinch-zoom any page, ignoring the page's request not to
+   (``user-scalable=no``), as an Apple accessibility rule. Zooming in pushes the edge-pinned controls out of view.
+   Not reproducible in the built-in browser, which can't pinch.
+
+### Affected
+
+- ``src/PlatoEmpire.Web/wwwroot/css/app.css``: control sizes and positions.
+- ``src/PlatoEmpire.Web/wwwroot/js/game.js``: zoom handling and layout updates.
+- ``src/PlatoEmpire.Web/wwwroot/index.html``.
+
+### Tests
+
+- **No test fails.** **Test gap:** nothing checks the phone layout. The ISS-008 plan's layout checks at phone sizes
+  weren't automated, and stage 2 was only checked at one size (844×390).
+
+### Proposed fix
+
+1. **Controls that fit any screen:** size the buttons, warp box, status panel and messages relative to the screen
+   (with minimum sizes for fingers), so they never overlap and always leave most of the map visible. Small screens
+   get a compact layout: shorter labels and stacked buttons.
+2. **Stay in view:** keep the controls positioned on the part of the page actually visible, using the browser's
+   visual-viewport information, so they can't be zoomed off screen.
+3. **Block accidental zooming** where Safari allows it: pinch and double-tap gestures on the game itself.
+4. **Automated layout check:** a small check built into the page that reports any control overlapping another or
+   outside the visible area, run in the built-in browser at common phone sizes: iPhone SE (568×320), iPhone 14
+   (844×390), iPhone Pro Max (932×430) and a typical Android phone (800×360), each also at 150% and 200% zoom.
+
+### Acceptance
+
+- At every size above, every control is fully visible, none overlap, and the map keeps most of the screen.
+- On the owner's iPhone, controls stay usable after changing Safari's page zoom and after pinching.
+
+### Owner's answers (2026-12-04)
+
+- **The controls were lost after zooming in with the game's own + button**, not with page zoom.
+- **Pinch-zooming didn't work at all** (the page blocks it). The owner would like pinch to zoom.
+
+**Revised likely cause:** tapping + quickly counts as a double-tap, which iPhone Safari treats as "zoom the page".
+The game cancels the press (`pointerdown`) but not the follow-up touch events Safari uses to detect double-taps,
+so the page zoomed in, pushing the edge-pinned controls out of view. Since pinching is blocked, there was no way
+to zoom back out. Not reproducible in the built-in browser, which can't produce iPhone touch gestures; to be
+confirmed on the owner's iPhone.
+
+**Fix additions:**
+
+- **No page zoom from double-taps:** also cancel the touch events (`touchstart`/`touchend`) and Safari's gesture
+  events on the game, so neither double-taps nor pinches can zoom the page.
+- **Pinch to zoom the map:** two fingers on the map zoom the game's view in and out (replacing or alongside the
+  + and − buttons).
+- **Recovery:** if the page is ever zoomed anyway (`visualViewport.scale` not 1), the page resets its zoom so the
+  controls come back.
+- The fixed-size controls (cause 1 above) are still fixed: they overlap on small screens and at higher Safari page
+  zoom, which the owner may use.
+
+### Resolution
+
+Fixed 2026-12-04 (``game.js``, ``app.css``, ``index.html``):
+
+- **No page zoom:** double-taps (a second touch within 0.4 s), multi-finger touches, finger drags and Safari's
+  gesture events are cancelled everywhere on the page except the warp slider. The buttons already act on the press,
+  so cancelling the follow-up touch events doesn't slow them down.
+- **Recovery:** if the page gets zoomed anyway, the controls are scaled back down and moved to the part of the page
+  that's showing (using ``visualViewport``), and the page re-applies its normal zoom. The map is sized from the
+  page's layout, not the zoomed area, so it doesn't shrink either.
+- **Pinch zooms the map:** two fingers on the map zoom the view in and out (same limits as the + and − buttons,
+  which stay). A map tap now acts when the finger lifts, so a pinch never steers or targets. A mouse wheel also
+  zooms, for trying the page on a computer.
+- **Controls that fit:** sizes come from three layouts chosen by screen size: normal, compact (height up to 340 or
+  width up to 640) and small (height up to 260 or width up to 480; buttons read SHLD, PHSR and TORP). Messages sit
+  between the status panel and the top-right buttons, at most two lines each (the latest two on small screens).
+- **Layout check:** ``window.empireLayoutCheck()`` in the page fills the message area with long sample messages,
+  then reports any control off screen or overlapping another part of the HUD, and how much of the screen the map
+  keeps clear.
+
+**Checked** in the built-in browser with ``empireLayoutCheck()``: no problems at 568×320, 844×390, 932×430,
+800×360, 621×287 (932×430 at 150%), 563×260 (844×390 at 150%), 466×215 (932×430 at 200%) and 422×195 (844×390 at
+200%). The map keeps 58–79% of the screen clear. Simulated two-finger pinches zoom the map. Not checkable here: the
+iPhone's own double-tap and pinch gestures, which need the owner's try-out.
+
+---
+
+## ISS-010: On the phone, you can only fire where you're steering
+
+- **Type:** Change request
+- **Status:** Fixed (awaiting verification). Approved 2026-12-04 ("fix both and republish"); implemented and
+  republished 2026-12-04.
+- **Reported:** 2026-12-04 by the owner, trying the ISS-008 prototype: "I feel like I'm at a disadvantage because I
+  have to shoot in the direction I'm traveling."
+- **Related:** ISS-008 (phone version), stage 2.
+
+### Problem
+
+In the prototype, one tap both steers the ship and sets the aim point, so torpedoes and phasers can only be fired
+toward where the ship is heading. On Windows, the mouse aims anywhere independently of steering, and bots fire in
+any direction, so phone players are at a disadvantage: they can't turn away while firing back, or keep a course
+while shooting at a ship to the side.
+
+### Cause
+
+A deliberate prototype simplification: ``game.js`` sets the aim point on the same map tap that steers.
+
+### Affected
+
+- ``src/PlatoEmpire.Web/wwwroot/js/game.js``: tap handling, aiming and the target display.
+- Possibly ``src/PlatoEmpire.Core/Play`` (``GameSession``, ``Snapshot``), if the target is tracked in the game.
+- Help text (stage 3).
+
+### Tests
+
+- **No test fails.** **Test gap:** nothing covers aiming separately from steering.
+
+### Proposed fix
+
+Options, with my recommendation first:
+
+1. **Tap a ship to target it (recommended).** Tapping an enemy ship selects it as the target; it gets a marker,
+   and TORPEDO and PHASER fire at it until it's destroyed, out of sight, or another ship is tapped. Tapping empty
+   space only steers. If nothing is targeted, weapons fire straight ahead. Natural on a touch screen, and steering
+   stays one tap.
+2. **Aim pad:** drag a thumb on the fire button, like a small joystick, to choose the firing direction.
+3. **Hold to aim:** a tap steers; pressing and holding on the map aims there instead.
+
+For option 1, one balance choice:
+
+- **Aim at where the target is**, like a mouse click on Windows, so torpedoes can miss a moving ship.
+- **Or lead the target** (aim where it will be, as skilled bots do), which makes phone players more accurate than
+  Windows players.
+
+**Decided by the owner (2026-12-04):** option 1, tap a ship to target it, and **lead the target**: "Their onboard
+computers would do that anyway." Torpedoes still miss often, since they take time to arrive and ships turn and
+dodge, which the owner wants to keep ("part of the fun is how many times you miss before hitting"). Phasers hit
+instantly, so with a target lock they'll rarely miss in range; to be tuned after the owner tries it if they're too
+reliable.
+
+### Acceptance
+
+- A phone player can steer in one direction while firing in another.
+- Tests in ``GameSessionTests`` for whichever targeting rules are chosen (for example: a tapped enemy becomes the
+  target; firing aims at it; the target clears when it's destroyed or can no longer be seen).
+- The owner finds it comfortable on the iPhone.
+
+### Resolution
+
+Implemented 2026-12-04:
+
+- **``GameSession``** (shared core): ``Tap(x, y, reach)`` targets the nearest visible enemy ship within reach, or
+  clears the target if it's tapped again; a tap anywhere else steers and keeps the target. ``FireTorpedo()`` aims
+  where the target will be (``Geo.LeadAngle``, the same calculation skilled bots use); ``FirePhaser()`` aims
+  straight at it. With no target, both fire straight ahead. The target is dropped when it's destroyed or can no
+  longer be seen (for example, when it cloaks out of detection range). Allies can't be targeted.
+- **``Snapshot``** format version 2 adds the target ship's id to the header.
+- **Phone page:** a tap within about 30 screen pixels of an enemy ship targets it; the targeted ship gets white
+  corner brackets, and the status panel shows "TARGET K1" or "NO TARGET: FIRING AHEAD". A tap on empty space shows
+  a brief ring where the ship is steering. The old aim crosshair is gone.
+- **New tests** (``GameSessionTests``, 9): tapping an enemy targets it without steering; tapping it again clears it;
+  tapping empty space steers and keeps the target; allies are never targeted; torpedoes lead a moving target;
+  phasers hit the target; without a target, weapons fire straight ahead; the target is dropped when destroyed or
+  out of sight; the snapshot reports the target. All 286 tests pass.
+- **Checked** in the built-in browser with simulated taps: tapping an enemy targeted it and the status panel showed
+  it; a tap on empty space then steered north and kept the target; torpedoes fired at it.

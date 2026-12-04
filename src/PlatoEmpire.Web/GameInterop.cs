@@ -47,14 +47,17 @@ public static partial class GameInterop
     public static string[] TakeMessages() =>
         [.. session.TakeNewMessages().SelectMany(m => new[] { m.Text, ((int?)m.Team ?? -1).ToString() })];
 
+    /// <summary>A tap on the map: targets (or un-targets) a visible enemy ship within <paramref name="tolerance"/>
+    /// galaxy units, otherwise steers there. Returns true if an enemy ship was tapped.</summary>
     [JSExport]
-    public static void SteerToward(double x, double y) => session.SteerToward(x, y);
+    public static bool Tap(double x, double y, double tolerance) => session.Tap(x, y, tolerance);
+
+    /// <summary>Fires at the target (torpedoes lead it), or straight ahead with no target.</summary>
+    [JSExport]
+    public static bool FireTorpedo() => session.FireTorpedo();
 
     [JSExport]
-    public static bool FireTorpedoAt(double x, double y) => session.FireTorpedoAt(x, y);
-
-    [JSExport]
-    public static bool FirePhaserAt(double x, double y) => session.FirePhaserAt(x, y);
+    public static bool FirePhaser() => session.FirePhaser();
 
     [JSExport]
     public static void SetWarp(double warp) => session.SetWarp(warp);

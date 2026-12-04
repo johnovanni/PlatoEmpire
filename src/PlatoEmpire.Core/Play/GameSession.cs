@@ -71,6 +71,57 @@ public sealed class GameSession
 
     public bool FirePhaserAt(double x, double y) => Me.Alive && World.FirePhaser(Me, AngleTo(x, y));
 
+    // ------------------------------------------------------------------ targeting (ISS-010)
+
+    Ship? target;
+
+    /// <summary>The enemy ship the weapons fire at, while it's alive and visible; otherwise none.</summary>
+    public Ship? Target
+    {
+        get
+        {
+            if (target is { } t && !(t.Alive && t.Team != Me.Team && World.CanSee(Me, t))) target = null;
+            return target;
+        }
+    }
+
+    /// <summary>
+    /// A tap on the map at a galaxy point. Tapping a visible enemy ship (within <paramref name="tolerance"/> galaxy
+    /// units, nearest first) makes it the target, or clears the target if it already was; it doesn't steer.
+    /// Tapping anywhere else steers there and keeps the target. Returns true if the tap was on an enemy ship.
+    /// </summary>
+    public bool Tap(double x, double y, double tolerance)
+    {
+        var point = new Vector(x, y);
+        var hit = World.Ships
+            .Where(s => s.Alive && s.Team != Me.Team && World.CanSee(Me, s) && (s.Pos - point).Length <= tolerance)
+            .MinBy(s => (s.Pos - point).Length);
+        if (hit != null)
+        {
+            target = hit == Target ? null : hit;
+            return true;
+        }
+        SteerToward(x, y);
+        return false;
+    }
+
+    /// <summary>Fires a torpedo at the target, aimed where it will be (as a ship's computer would), or straight
+    /// ahead if there's no target. Torpedoes still miss ships that turn or change speed while they fly.</summary>
+    public bool FireTorpedo()
+    {
+        if (!Me.Alive) return false;
+        double angle = Target is { } t ? Geo.LeadAngle(Me.Pos, t.Pos, t.Velocity, Me.Stats.TorpSpeed) : Me.Heading;
+        return World.FireTorpedo(Me, angle);
+    }
+
+    /// <summary>Fires phasers at the target (they hit instantly, so no leading), or straight ahead if there's none.</summary>
+    public bool FirePhaser()
+    {
+        if (!Me.Alive) return false;
+        double angle = Target is { } t ? Geo.AngleOf(t.Pos - Me.Pos) : Me.Heading;
+        return World.FirePhaser(Me, angle);
+    }
+
     public void SetWarp(double warp) => World.SetWarp(Me, warp);
 
     public void ToggleShields() => World.SetShields(Me, !Me.ShieldsUp);
@@ -83,5 +134,5 @@ public sealed class GameSession
         return taken;
     }
 
-    public double[] Snapshot() => Play.Snapshot.Write(World, Paused);
+    public double[] Snapshot() => Play.Snapshot.Write(World, Paused, Target?.Id ?? -1);
 }

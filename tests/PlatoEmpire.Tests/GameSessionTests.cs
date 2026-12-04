@@ -151,6 +151,133 @@ public class GameSessionTests
         Assert.Equal((double)me.Team, torp.Team);
     }
 
+    // ------------------------------------------------------------------ targeting (ISS-010)
+
+    /// <summary>A session with bots switched off and the player and one enemy parked in deep space, 600 apart.</summary>
+    static (GameSession session, Ship me, Ship enemy) Duel()
+    {
+        var session = Session();
+        var w = session.World;
+        foreach (var s in w.Ships) s.Brain = null;
+        var me = w.Player;
+        var enemy = w.Ships.First(s => s.Team != w.PlayerTeam);
+        var space = new Vector(5000, 5000);
+        TestWorld.Park(me, space, heading: 90);
+        TestWorld.Park(enemy, space + new Vector(600, 0));
+        return (session, me, enemy);
+    }
+
+    [Fact]
+    public void Tapping_an_enemy_targets_it_without_steering()
+    {
+        var (session, me, enemy) = Duel();
+        double heading = me.DesiredHeading, warp = me.DesiredWarp;
+
+        Assert.True(session.Tap(enemy.Pos.X + 20, enemy.Pos.Y, tolerance: 50));
+
+        Assert.Same(enemy, session.Target);
+        Assert.Equal(heading, me.DesiredHeading);
+        Assert.Equal(warp, me.DesiredWarp);
+    }
+
+    [Fact]
+    public void Tapping_the_target_again_clears_it()
+    {
+        var (session, _, enemy) = Duel();
+        session.Tap(enemy.Pos.X, enemy.Pos.Y, 50);
+
+        session.Tap(enemy.Pos.X, enemy.Pos.Y, 50);
+
+        Assert.Null(session.Target);
+    }
+
+    [Fact]
+    public void Tapping_empty_space_steers_and_keeps_the_target()
+    {
+        var (session, me, enemy) = Duel();
+        session.Tap(enemy.Pos.X, enemy.Pos.Y, 50);
+
+        Assert.False(session.Tap(me.Pos.X, me.Pos.Y - 1000, 50));   // due north, nobody there
+
+        Assert.Equal(0, me.DesiredHeading, 6);
+        Assert.Same(enemy, session.Target);
+    }
+
+    [Fact]
+    public void Allies_are_never_targeted()
+    {
+        var (session, me, _) = Duel();
+        var ally = session.World.Ships.First(s => s.Team == me.Team && !s.IsPlayer);
+        TestWorld.Park(ally, me.Pos + new Vector(0, 400));
+
+        Assert.False(session.Tap(ally.Pos.X, ally.Pos.Y, 50));
+
+        Assert.Null(session.Target);
+    }
+
+    [Fact]
+    public void Torpedoes_lead_a_moving_target()
+    {
+        var (session, me, enemy) = Duel();
+        enemy.Heading = 0;   // moving north across the line of fire
+        enemy.Warp = 6;
+        session.Tap(enemy.Pos.X, enemy.Pos.Y, 50);
+
+        Assert.True(session.FireTorpedo());
+
+        double lead = Geo.LeadAngle(me.Pos, enemy.Pos, enemy.Velocity, me.Stats.TorpSpeed);
+        Assert.Equal(lead, Geo.AngleOf(session.World.Torpedoes[^1].Vel), 6);
+        Assert.True(lead < 89, $"a target moving north should be led north of due east, got {lead:0.0}");
+    }
+
+    [Fact]
+    public void Phasers_hit_the_target()
+    {
+        var (session, me, enemy) = Duel();
+        TestWorld.Park(enemy, me.Pos + new Vector(0, 300));   // due south, beside the ship's course
+        session.Tap(enemy.Pos.X, enemy.Pos.Y, 50);
+
+        Assert.True(session.FirePhaser());
+
+        Assert.True(enemy.Hull > 0);
+    }
+
+    [Fact]
+    public void Without_a_target_weapons_fire_straight_ahead()
+    {
+        var (session, me, _) = Duel();
+        me.Heading = 135;
+
+        Assert.True(session.FireTorpedo());
+
+        Assert.Equal(135, Geo.AngleOf(session.World.Torpedoes[^1].Vel), 6);
+    }
+
+    [Fact]
+    public void The_target_is_dropped_when_destroyed_or_out_of_sight()
+    {
+        var (session, me, enemy) = Duel();
+        session.Tap(enemy.Pos.X, enemy.Pos.Y, 50);
+        enemy.Cloaked = true;   // 600 away: beyond cloak detection range
+        Assert.Null(session.Target);
+
+        enemy.Cloaked = false;
+        session.Tap(enemy.Pos.X, enemy.Pos.Y, 50);
+        session.World.ApplyDamage(enemy, 1000, me, null);
+        Assert.Null(session.Target);
+    }
+
+    [Fact]
+    public void Snapshot_reports_the_target()
+    {
+        var (session, _, enemy) = Duel();
+        Assert.Equal(-1, Snapshot.Read(session.Snapshot()).TargetId);
+
+        session.Tap(enemy.Pos.X, enemy.Pos.Y, 50);
+
+        Assert.Equal(enemy.Id, Snapshot.Read(session.Snapshot()).TargetId);
+    }
+
     [Fact]
     public void New_messages_are_handed_out_once()
     {

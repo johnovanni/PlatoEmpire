@@ -11,6 +11,62 @@
     --safe-right: max(var(--gap), env(safe-area-inset-right));
     --safe-top: max(var(--gap), env(safe-area-inset-top));
     --safe-bottom: max(var(--gap), env(safe-area-inset-bottom));
+
+    /* Control sizes; smaller on small screens and when the phone's display zoom is on (ISS-009). */
+    --btn-w: 56px;
+    --btn-h: 48px;
+    --btn-font: 15px;
+    --pause-w: 96px;
+    --weapon-w: 104px;
+    --weapon-h: 64px;
+    --weapon-font: 16px;
+    --warp-w: 180px;
+    --warp-font: 13px;
+    --status-w: 190px;
+    --hud-font: 11px;
+    --lbl-w: 52px;
+    --msg-font: 12px;
+    --row-gap: 12px;
+}
+
+@media (max-height: 340px), (max-width: 640px) {
+    :root {
+        --btn-w: 48px;
+        --btn-h: 42px;
+        --btn-font: 14px;
+        --pause-w: 84px;
+        --weapon-w: 88px;
+        --weapon-h: 54px;
+        --weapon-font: 15px;
+        --warp-w: 140px;
+        --warp-font: 12px;
+        --status-w: 165px;
+        --msg-font: 11px;
+        --row-gap: 10px;
+    }
+}
+
+@media (max-height: 260px), (max-width: 480px) {
+    :root {
+        --gap: 8px;
+        --btn-w: 40px;
+        --btn-h: 34px;
+        --btn-font: 12px;
+        --pause-w: 64px;
+        --weapon-w: 62px;
+        --weapon-h: 44px;
+        --weapon-font: 12px;
+        --warp-w: 104px;
+        --warp-font: 10px;
+        --status-w: 128px;
+        --hud-font: 9px;
+        --lbl-w: 42px;
+        --msg-font: 10px;
+        --row-gap: 8px;
+    }
+    #hud .full { display: none; }
+    #hud .short { display: inline; }
+    #messages > div:nth-last-child(n+3) { display: none; }   /* only the latest two */
 }
 
 html, body {
@@ -39,15 +95,27 @@ html, body {
 
 #hud[hidden], #gameover[hidden] { display: none; }
 
+/* The HUD covers the screen but lets touches through to the map, except on its controls. If the page is ever
+   zoomed, game.js scales and moves this box so the controls stay on screen. */
+#hud {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    transform-origin: 0 0;
+}
+#topright, #left, #right, #gameover { pointer-events: auto; }
+
+.short { display: none; }
+
 button {
-    font: bold 15px var(--font);
+    font: bold var(--btn-font) var(--font);
     color: var(--plasma);
     background: rgba(0, 0, 0, 0.55);
     border: 2px solid var(--plasma);
     border-radius: 10px;
-    min-width: 56px;
-    min-height: 48px;
-    padding: 0 14px;
+    min-width: var(--btn-w);
+    min-height: var(--btn-h);
+    padding: 0 calc(var(--btn-w) / 4);
     touch-action: none;
 }
 
@@ -61,28 +129,34 @@ button:active, button.on {
     position: fixed;
     top: var(--safe-top);
     left: var(--safe-left);
-    width: 190px;
-    font-size: 11px;
+    width: var(--status-w);
+    font-size: var(--hud-font);
     pointer-events: none;
 }
 .row { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
-.lbl { width: 52px; color: var(--plasma-dim); }
+.lbl { width: var(--lbl-w); color: var(--plasma-dim); }
 .bar { flex: 1; height: 7px; border: 1px solid var(--plasma-dim); }
 .bar > div { height: 100%; width: 0; background: var(--plasma); }
-#readout { margin-top: 2px; line-height: 1.35; }
+#readout { margin-top: 2px; line-height: 1.35; white-space: pre-line; }
 
 /* Top centre: the latest messages. */
 #messages {
     position: fixed;
     top: var(--safe-top);
-    left: 50%;
-    transform: translateX(-50%);
-    width: min(46vw, 460px);
-    font-size: 12px;
+    /* Between the status panel and the top-right buttons. */
+    left: calc(var(--safe-left) + var(--status-w) + var(--gap));
+    right: calc(var(--safe-right) + 2 * var(--btn-w) + var(--pause-w) + 16px + var(--gap));
+    font-size: var(--msg-font);
     line-height: 1.3;
     text-align: center;
     pointer-events: none;
     text-shadow: 0 0 4px #000, 0 0 4px #000;
+}
+#messages > div {   /* at most two lines each */
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
 }
 
 #topright {
@@ -92,6 +166,7 @@ button:active, button.on {
     display: flex;
     gap: 8px;
 }
+#pause { width: var(--pause-w); padding: 0; }
 
 /* Bottom left thumb: warp and shields. */
 #left {
@@ -100,7 +175,7 @@ button:active, button.on {
     bottom: var(--safe-bottom);
     display: flex;
     align-items: flex-end;
-    gap: 12px;
+    gap: var(--row-gap);
 }
 #warpBox {
     display: flex;
@@ -109,12 +184,13 @@ button:active, button.on {
     background: rgba(0, 0, 0, 0.55);
     border: 2px solid var(--plasma-dim);
     border-radius: 10px;
-    padding: 6px 12px 8px;
+    padding: 4px calc(var(--gap) + 2px) 6px;
 }
-#warpLabel { font-size: 13px; font-weight: bold; }
+#warpLabel { font-size: var(--warp-font); font-weight: bold; white-space: nowrap; }
 #warp {
-    width: 180px;
-    height: 32px;
+    width: var(--warp-w);
+    height: calc(var(--btn-h) * 0.66);
+    margin: 0;
     accent-color: var(--plasma);
     touch-action: none;
 }
@@ -125,9 +201,9 @@ button:active, button.on {
     right: var(--safe-right);
     bottom: var(--safe-bottom);
     display: flex;
-    gap: 12px;
+    gap: var(--row-gap);
 }
-#right button { min-width: 104px; min-height: 64px; font-size: 16px; }
+#right button { min-width: var(--weapon-w); min-height: var(--weapon-h); font-size: var(--weapon-font); }
 
 #gameover {
     position: fixed;

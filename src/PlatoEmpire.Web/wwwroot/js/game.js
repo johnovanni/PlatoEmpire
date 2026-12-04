@@ -13,20 +13,23 @@ const H = {
     version: 0, tick: 1, result: 2, paused: 3, alive: 4, x: 5, y: 6, heading: 7, desiredHeading: 8, warp: 9,
     desiredWarp: 10, maxWarp: 11, energy: 12, hull: 13, shield: 14, shieldsUp: 15, respawn: 16, playerTeam: 17,
     conquestLeader: 18, conquestSeconds: 19, armies: 20, armyCap: 21, torpsFree: 22, torpsMax: 23,
-    phaserReady: 24, cloaked: 25, orbiting: 26, length: 27,
+    phaserReady: 24, cloaked: 25, orbiting: 26, target: 27, length: 28,
 };
-const FORMAT_VERSION = 1;
+const FORMAT_VERSION = 2;
 
 // Game constants used for drawing (GameWorld.cs).
 const ORBIT_RADIUS = 130;
 const TORPEDO_HIT_RADIUS = 28;   // ships are drawn this size so a shot that looks like a hit is one
 const MIN_SHIP_PX = 5, GLYPH_EXTENT = 11;
+const MIN_VIEW = 500, MAX_VIEW = 3500;   // zoom limits (viewRadius)
+const TAP_SLOP_PX = 14;          // a touch that moves further than this is not a tap
+const TAP_REACH_PX = 30;         // how close to a ship (on screen) a tap must land to target it
 
 let game;                         // exports.PlatoEmpire.Web.GameInterop
 let canvas, ctx, dpr = 1, width = 0, height = 0;
 let viewRadius = 900;             // galaxy units from the centre to the nearer screen edge
 let center = { x: 5000, y: 5000 };
-let aim = null;                   // galaxy point the weapons fire at (the last tap)
+let tapMark = null;               // { x, y, until }: where the last steering tap landed
 let planetNames = [], shipLabels = [], galaxySize = 10000, maxWarpSeen = 0;
 let lastTime = null, paused = false, warpDragging = false;
 const messages = [];              // { text, color, until }
@@ -53,6 +56,7 @@ async function init() {
     ctx = canvas.getContext('2d');
     resize();
     window.addEventListener('resize', resize);
+    preventPageZoom();
 
     wireControls();
     el('loading').hidden = true;
@@ -73,8 +77,9 @@ function makeStars() {
 
 function resize() {
     dpr = window.devicePixelRatio || 1;
-    width = window.innerWidth;
-    height = window.innerHeight;
+    // The layout viewport: on iPhone, innerWidth shrinks while the page is zoomed, which would shrink the map too.
+    width = document.documentElement.clientWidth || window.innerWidth;
+    height = document.documentElement.clientHeight || window.innerHeight;
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
 }
@@ -89,17 +94,10 @@ const dir = deg => { const r = deg * Math.PI / 180; return { x: Math.sin(r), y: 
 // ------------------------------------------------------------------ controls
 
 function wireControls() {
-    // Tap the map: steer there, and aim the weapons there.
-    canvas.addEventListener('pointerdown', e => {
-        e.preventDefault();
-        if (paused) return;
-        const p = toWorld(e.clientX, e.clientY);
-        aim = p;
-        game.SteerToward(p.x, p.y);
-    });
+    wireMap();
 
-    holdToRepeat(el('torp'), () => fire(game.FireTorpedoAt), 220);
-    holdToRepeat(el('phaser'), () => fire(game.FirePhaserAt), 300);
+    holdToRepeat(el('torp'), () => { if (!paused) game.FireTorpedo(); }, 220);
+    holdToRepeat(el('phaser'), () => { if (!paused) game.FirePhaser(); }, 300);
 
     el('shields').addEventListener('pointerdown', e => { e.preventDefault(); game.ToggleShields(); });
 
@@ -108,14 +106,14 @@ function wireControls() {
     warp.addEventListener('change', () => { warpDragging = false; });
     warp.addEventListener('pointerup', () => { warpDragging = false; });
 
-    el('zoomIn').addEventListener('pointerdown', e => { e.preventDefault(); viewRadius = Math.max(500, viewRadius / 1.25); });
-    el('zoomOut').addEventListener('pointerdown', e => { e.preventDefault(); viewRadius = Math.min(3500, viewRadius * 1.25); });
+    el('zoomIn').addEventListener('pointerdown', e => { e.preventDefault(); zoomTo(viewRadius / 1.25); });
+    el('zoomOut').addEventListener('pointerdown', e => { e.preventDefault(); zoomTo(viewRadius * 1.25); });
     el('pause').addEventListener('pointerdown', e => { e.preventDefault(); setPaused(!paused); });
     el('newgame').addEventListener('pointerdown', e => {
         e.preventDefault();
         game.NewGame();
         loadNames();
-        aim = null;
+        tapMark = null;
         maxWarpSeen = 0;
         messages.length = 0;
         el('gameover').hidden = true;
@@ -126,6 +124,92 @@ function wireControls() {
     document.addEventListener('visibilitychange', () => { if (document.hidden) setPaused(true); });
 }
 
+const zoomTo = radius => { viewRadius = Math.min(MAX_VIEW, Math.max(MIN_VIEW, radius)); };
+
+/**
+ * The map (ISS-009, ISS-010): a tap on an enemy ship targets it (tap it again to stop targeting); a tap anywhere
+ * else steers there. Two fingers pinch to zoom. Taps act when the finger lifts, so a pinch never steers.
+ */
+function wireMap() {
+    const pointers = new Map();   // pointerId -> { x, y }
+    let gesture = null;           // { kind: 'tap', x, y } | { kind: 'pinch', spread, radius } | { kind: 'none' }
+    const spread = () => { const [a, b] = [...pointers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+
+    canvas.addEventListener('pointerdown', e => {
+        e.preventDefault();
+        capture(canvas, e);
+        pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (pointers.size === 1) gesture = { kind: 'tap', x: e.clientX, y: e.clientY };
+        else if (pointers.size === 2) gesture = { kind: 'pinch', spread: Math.max(1, spread()), radius: viewRadius };
+        else gesture = { kind: 'none' };
+    });
+    canvas.addEventListener('pointermove', e => {
+        if (!pointers.has(e.pointerId)) return;
+        e.preventDefault();
+        pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (gesture?.kind === 'pinch' && pointers.size === 2) zoomTo(gesture.radius * gesture.spread / Math.max(1, spread()));
+        else if (gesture?.kind === 'tap' && Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) > TAP_SLOP_PX) gesture = { kind: 'none' };
+    });
+    const lift = (e, cancelled) => {
+        if (!pointers.delete(e.pointerId)) return;
+        if (!cancelled && gesture?.kind === 'tap' && pointers.size === 0) tapAt(gesture.x, gesture.y);
+        if (gesture?.kind === 'pinch') gesture = { kind: 'none' };   // lifting one finger of a pinch does nothing
+    };
+    canvas.addEventListener('pointerup', e => lift(e, false));
+    canvas.addEventListener('pointercancel', e => lift(e, true));
+
+    // Mouse wheel zoom, for trying the page on a computer.
+    canvas.addEventListener('wheel', e => { e.preventDefault(); zoomTo(viewRadius * Math.exp(e.deltaY * 0.001)); }, { passive: false });
+}
+
+function tapAt(sx, sy) {
+    if (paused) return;
+    const p = toWorld(sx, sy);
+    const reach = Math.max(TAP_REACH_PX / scale(), TORPEDO_HIT_RADIUS * 1.5);
+    if (!game.Tap(p.x, p.y, reach)) tapMark = { x: p.x, y: p.y, until: performance.now() + 600 };
+}
+
+/**
+ * Keeps the browser from zooming the page (ISS-009). iPhone Safari ignores "user-scalable=no", and a quick second
+ * tap on a button can zoom the page in, leaving the controls off screen with no way back. So double taps, pinches
+ * and Safari's gesture events are cancelled everywhere except on the warp slider, and if the page does end up
+ * zoomed the controls are kept on screen and the zoom is undone.
+ */
+function preventPageZoom() {
+    const exempt = e => e.target instanceof Element && e.target.closest('#warp');
+    const block = e => { if (!exempt(e)) e.preventDefault(); };
+    const opts = { passive: false };
+    document.addEventListener('touchstart', e => { if (e.touches.length > 1) e.preventDefault(); }, opts);
+    document.addEventListener('touchmove', block, opts);
+    let lastEnd = 0;
+    document.addEventListener('touchend', e => {
+        const now = performance.now();
+        if (now - lastEnd < 400) block(e);   // the second tap of a double tap
+        lastEnd = now;
+    }, opts);
+    for (const type of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(type, e => e.preventDefault(), opts);
+    document.addEventListener('dblclick', e => e.preventDefault(), opts);
+
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const meta = document.querySelector('meta[name=viewport]');
+    const content = meta.content;
+    let resetting = false;
+    const follow = () => {
+        const zoomed = Math.abs(vv.scale - 1) > 0.01;
+        // Scale the controls back down and move them to the part of the page that's showing.
+        el('hud').style.transform = zoomed ? `translate(${vv.offsetLeft}px, ${vv.offsetTop}px) scale(${1 / vv.scale})` : '';
+        if (zoomed && !resetting) {
+            // Changing the viewport tag makes Safari re-apply initial-scale=1.
+            resetting = true;
+            meta.content = content.replace('initial-scale=1', 'initial-scale=1.0001');
+            setTimeout(() => { meta.content = content; resetting = false; }, 50);
+        }
+    };
+    vv.addEventListener('resize', follow);
+    vv.addEventListener('scroll', follow);
+}
+
 function setPaused(value) {
     paused = value;
     game.SetPaused(value);
@@ -133,11 +217,9 @@ function setPaused(value) {
     el('pause').textContent = value ? 'RESUME' : 'PAUSE';
 }
 
-/** Fires at the aim point, or straight ahead if nothing has been tapped yet. */
-function fire(fn) {
-    if (paused || !last) return;
-    const target = aim ?? (() => { const d = dir(last.h[H.heading]); return { x: last.h[H.x] + d.x * 1000, y: last.h[H.y] + d.y * 1000 }; })();
-    fn(target.x, target.y);
+/** Keeps a touch's events coming to the element it started on, even if the finger slides off. */
+function capture(element, e) {
+    try { element.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
 }
 
 /** Runs action on press and then repeatedly while held. */
@@ -146,7 +228,7 @@ function holdToRepeat(button, action, everyMs) {
     const stop = () => { clearInterval(timer); timer = null; button.classList.remove('on'); };
     button.addEventListener('pointerdown', e => {
         e.preventDefault();
-        button.setPointerCapture?.(e.pointerId);
+        capture(button, e);
         button.classList.add('on');
         action();
         clearInterval(timer);
@@ -302,10 +384,16 @@ function draw(s) {
         line(p.x, p.y, p.x + d.x * 70, p.y + d.y * 70, PLASMA_DIM, 1, [2, 3]);
     }
 
-    if (aim) {
-        const m = toScreen(aim.x, aim.y);
-        for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]])
-            line(m.x + dx * 4, m.y + dy * 4, m.x + dx * 10, m.y + dy * 10, PLASMA, 1.5);
+    const target = s.ships.find(ship => ship.id === h[H.target]);
+    if (target) drawTargetBrackets(target, sc);
+
+    if (tapMark) {
+        const left = (tapMark.until - performance.now()) / 600;
+        if (left <= 0) tapMark = null;
+        else {
+            const m = toScreen(tapMark.x, tapMark.y);
+            circle(m.x, m.y, 6 + (1 - left) * 14, withAlpha(PLASMA, left), 1.5);
+        }
     }
 
     drawBanners(h);
@@ -368,6 +456,23 @@ function drawShip(ship, sc) {
     }
 }
 
+/** Corner brackets around the targeted ship (ISS-010). */
+function drawTargetBrackets(ship, sc) {
+    const c = toScreen(ship.x, ship.y);
+    const r = Math.max(MIN_SHIP_PX, TORPEDO_HIT_RADIUS * sc) * 1.6 + 6, arm = r * 0.45;
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([]);
+    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        const x = c.x + sx * r, y = c.y + sy * r;
+        ctx.beginPath();
+        ctx.moveTo(x - sx * arm, y);
+        ctx.lineTo(x, y);
+        ctx.lineTo(x, y - sy * arm);
+        ctx.stroke();
+    }
+}
+
 function drawBanners(h) {
     const leader = h[H.conquestLeader];
     if (leader >= 0) {
@@ -394,8 +499,9 @@ function updateHud(s) {
     el('hull').style.width = `${h[H.hull] * 100}%`;
     el('shield').style.width = `${h[H.shield] * 100}%`;
     el('shield').style.opacity = h[H.shieldsUp] === 1 ? '1' : '0.35';
-    el('readout').textContent =
-        `TORPS ${h[H.torpsFree]}/${h[H.torpsMax]}  ARMIES ${h[H.armies]}/${h[H.armyCap]}`;
+    const target = h[H.target] >= 0 ? (shipLabels[h[H.target]] ?? '').split(' ')[0] : null;
+    el('readout').textContent = `TORPS ${h[H.torpsFree]}/${h[H.torpsMax]}  ARMIES ${h[H.armies]}/${h[H.armyCap]}\n`
+        + (target ? `TARGET ${target}` : 'NO TARGET: FIRING AHEAD');
     el('shields').classList.toggle('on', h[H.shieldsUp] === 1);
 
     // Warp: the slider's top is the ship's top speed; it follows the game unless being dragged.
@@ -422,3 +528,30 @@ function updateHud(s) {
 function escapeHtml(s) {
     return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 }
+
+// ------------------------------------------------------------------ layout check (ISS-009)
+
+/**
+ * For testing on different screen sizes: fills the message area with long sample messages, then reports any control
+ * that is off screen or overlaps another part of the HUD, and how much of the screen the map keeps clear.
+ */
+window.empireLayoutCheck = () => {
+    const w = document.documentElement.clientWidth, h = document.documentElement.clientHeight;
+    const sample = 'Klingon ship K2 destroyed by torpedo from F1 Enterprise near Rigel';
+    el('messages').innerHTML = [1, 2, 3].map(() => `<div>${sample}</div>`).join('');
+    shownMessages = '';   // the next frame puts the real messages back
+
+    const problems = [];
+    for (const c of document.querySelectorAll('#hud button:not(#newgame), #warp, #status, #messages')) {
+        const r = c.getBoundingClientRect();
+        if (r.left < 0 || r.top < 0 || r.right > w + 0.5 || r.bottom > h + 0.5) problems.push(`${c.id} is off screen`);
+    }
+    const parts = ['status', 'messages', 'topright', 'left', 'right'].map(id => ({ id, r: el(id).getBoundingClientRect() }));
+    for (let i = 0; i < parts.length; i++)
+        for (let j = i + 1; j < parts.length; j++) {
+            const a = parts[i].r, b = parts[j].r;
+            if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) problems.push(`${parts[i].id} overlaps ${parts[j].id}`);
+        }
+    const covered = parts.reduce((sum, p) => sum + p.r.width * p.r.height, 0) / (w * h);
+    return { size: `${w}x${h}`, problems, mapClear: `${Math.round((1 - covered) * 100)}%` };
+};

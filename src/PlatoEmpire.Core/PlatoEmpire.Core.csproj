@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The game itself: rules, combat, races, bots, difficulty and fleet rules. No Windows dependency, so the same code
+    runs in the Windows game and the phone (web) version (ISS-008).
+  -->
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>PlatoEmpire</RootNamespace>
+    <AssemblyName>PlatoEmpire.Core</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="PlatoEmpire.Tests" />
+  </ItemGroup>
+
+</Project>

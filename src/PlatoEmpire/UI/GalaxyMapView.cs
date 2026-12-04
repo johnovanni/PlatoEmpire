@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using PlatoEmpire.Game;
+using Vector = PlatoEmpire.Game.Vector;   // galaxy coordinates (not WPF's System.Windows.Vector)
 
 namespace PlatoEmpire.UI;
 

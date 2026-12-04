@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#000000" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <title>Empire</title>
+    <base href="/" />
+    <link rel="stylesheet" href="css/app.css" />
+</head>
+
+<body>
+    <!-- The phone version of Empire (ISS-008). Drawn and controlled by js/game.js. -->
+    <canvas id="map"></canvas>
+
+    <div id="hud" hidden>
+        <div id="status">
+            <div class="row"><span class="lbl">ENERGY</span><div class="bar"><div id="energy"></div></div></div>
+            <div class="row"><span class="lbl">HULL</span><div class="bar"><div id="hull"></div></div></div>
+            <div class="row"><span class="lbl">SHIELDS</span><div class="bar"><div id="shield"></div></div></div>
+            <div id="readout"></div>
+        </div>
+
+        <div id="messages"></div>
+
+        <div id="topright">
+            <button id="zoomOut" aria-label="Zoom out">&minus;</button>
+            <button id="zoomIn" aria-label="Zoom in">+</button>
+            <button id="pause" aria-label="Pause">PAUSE</button>
+        </div>
+
+        <div id="left">
+            <div id="warpBox">
+                <span id="warpLabel">WARP 0</span>
+                <input id="warp" type="range" min="0" max="8" step="1" value="0" aria-label="Warp speed" />
+            </div>
+            <button id="shields">SHIELDS</button>
+        </div>
+
+        <div id="right">
+            <button id="phaser">PHASER</button>
+            <button id="torp">TORPEDO</button>
+        </div>
+
+        <div id="gameover" hidden>
+            <div id="gameoverTitle"></div>
+            <div id="gameoverText"></div>
+            <button id="newgame">NEW GAME</button>
+        </div>
+    </div>
+
+    <div id="rotate">Turn your phone sideways to play.</div>
+    <div id="loading">E M P I R E<span>Loading&hellip;</span></div>
+
+    <div id="blazor-error-ui">
+        Something went wrong. <a href="" class="reload">Reload</a>
+    </div>
+    <script src="_framework/blazor.webassembly.js"></script>
+</body>
+
+</html>

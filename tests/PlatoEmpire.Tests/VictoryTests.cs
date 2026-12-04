@@ -12,7 +12,7 @@ public class VictoryTests
         var w = TestWorld.Quiet(s => s.ConquestPercent = conquestPercent);
         var space = TestWorld.DeepSpace(w);
         TestWorld.Park(w.Player, space);
-        TestWorld.Park(TestWorld.Enemy(w), space + new System.Windows.Vector(2000, 0));
+        TestWorld.Park(TestWorld.Enemy(w), space + new Vector(2000, 0));
         return w;
     }
 

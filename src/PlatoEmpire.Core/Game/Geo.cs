@@ -1,5 +1,3 @@
-using System.Windows;
-
 namespace PlatoEmpire.Game;
 
 /// <summary>

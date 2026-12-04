@@ -1,5 +1,3 @@
-using System.Windows;
-
 namespace PlatoEmpire.Game;
 
 public enum BotMode { Idle, Fight, Repair, Bomb, Ferry, Capture, Patrol }

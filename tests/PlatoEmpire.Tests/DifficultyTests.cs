@@ -69,7 +69,7 @@ public class DifficultyTests
         var enemy = TestWorld.Enemy(w);
         var space = TestWorld.DeepSpace(w);
         TestWorld.Park(enemy, space);
-        TestWorld.Park(w.Player, space + new System.Windows.Vector(300, 0));
+        TestWorld.Park(w.Player, space + new Vector(300, 0));
 
         Assert.True(w.FireTorpedo(enemy, 0));
         Assert.True(w.FirePhaser(enemy, 90));

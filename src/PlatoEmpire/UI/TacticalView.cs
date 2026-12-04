@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
 using PlatoEmpire.Game;
+using Vector = PlatoEmpire.Game.Vector;   // galaxy coordinates (not WPF's System.Windows.Vector)
 
 namespace PlatoEmpire.UI;
 
@@ -38,6 +39,9 @@ public sealed class TacticalView : FrameworkElement
         double s = Scale;
         return new Point(ActualWidth / 2 + (v.X - center.X) * s, ActualHeight / 2 + (v.Y - center.Y) * s);
     }
+
+    /// <summary>A screen point moved by <paramref name="pixels"/> (a direction from the game, scaled to pixels).</summary>
+    static Point Offset(Point p, Vector pixels) => new(p.X + pixels.X, p.Y + pixels.Y);
 
     public Vector ScreenToWorld(Point p)
     {
@@ -117,14 +121,14 @@ public sealed class TacticalView : FrameworkElement
                 for (int i = 0; i < 8; i++)
                 {
                     var dir = Geo.Dir(i * 45 + e.Age * 3);
-                    dc.DrawLine(pen, p + dir * (r * 0.5), p + dir * (r * 1.2));
+                    dc.DrawLine(pen, Offset(p, dir * (r * 0.5)), Offset(p, dir * (r * 1.2)));
                 }
         }
 
         if (me.Alive)
         {
             var sp = WorldToScreen(me.Pos);
-            dc.DrawLine(CoursePen, sp, sp + Geo.Dir(me.DesiredHeading) * 70);
+            dc.DrawLine(CoursePen, sp, Offset(sp, Geo.Dir(me.DesiredHeading) * 70));
         }
 
         if (MouseScreen is { } m)

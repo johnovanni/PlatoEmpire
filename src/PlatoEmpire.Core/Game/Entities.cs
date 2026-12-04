@@ -1,5 +1,3 @@
-using System.Windows;
-
 namespace PlatoEmpire.Game;
 
 public enum OrbitAction { None, Bomb, BeamUp, BeamDown }

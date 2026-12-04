@@ -20,4 +20,8 @@
     <Resource Include="Assets\PlatoEmpire.ico" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\PlatoEmpire.Core\PlatoEmpire.Core.csproj" />
+  </ItemGroup>
+
 </Project>

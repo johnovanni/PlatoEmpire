@@ -1,4 +1,3 @@
-using System.Windows;
 using PlatoEmpire.Game;
 
 namespace PlatoEmpire.Tests;
@@ -56,7 +55,7 @@ public class BotTests
         bot.Brain = new BotBrain(w, bot, seed: 1);
         var space = TestWorld.DeepSpace(w);
         TestWorld.Park(bot, space);
-        TestWorld.Park(w.Player, space + new System.Windows.Vector(600, 0));
+        TestWorld.Park(w.Player, space + new Vector(600, 0));
 
         TestWorld.Run(w, 90);
 

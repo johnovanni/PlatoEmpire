@@ -1,4 +1,3 @@
-using System.Windows;
 using PlatoEmpire.Game;
 
 namespace PlatoEmpire.Tests;

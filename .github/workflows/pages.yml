@@ -1,0 +1,59 @@
+name: Phone version (GitHub Pages)
+
+# Publishes the phone version of Empire (src/PlatoEmpire.Web, ISS-008) to
+# https://johnovanni.github.io/PlatoEmpire/ whenever the game or the web app changes on main.
+# Requires the repository's Pages source to be "GitHub Actions".
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/PlatoEmpire.Core/**'
+      - 'src/PlatoEmpire.Web/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+
+      - name: Publish
+        run: dotnet publish src/PlatoEmpire.Web -c Release -o publish
+
+      - name: Prepare for GitHub Pages
+        run: |
+          # The site lives under /PlatoEmpire/, not at the root.
+          sed -i 's|<base href="/" />|<base href="/PlatoEmpire/" />|' publish/wwwroot/index.html
+          grep -q '<base href="/PlatoEmpire/" />' publish/wwwroot/index.html
+          # Serve the _framework folder as-is (GitHub Pages' Jekyll would hide folders starting with "_").
+          touch publish/wwwroot/.nojekyll
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: publish/wwwroot
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -3,7 +3,7 @@
 Bugs and change requests for the PLATO Empire recreation. Each issue is analysed and given a proposed fix here
 first; code changes start only once the issue is approved.
 
-**Status values:** Open · Approved · Fixed (awaiting verification) · Closed · Deferred · Won't fix
+**Status values:** Open · Approved · Fixed (awaiting verification) · Closed · Deferred · Rejected · Won't fix
 
 **Requirements and tests:** this project has no formal requirements document. Issues reference the behaviour
 documented in [original-vs-recreation.md](original-vs-recreation.md) and the README, and the existing xUnit test
@@ -13,11 +13,12 @@ classes in `tests/PlatoEmpire.Tests`.
 |---|---|---|---|
 | [ISS-001](#iss-001-bots-dont-play-to-their-races-strengths) | Bots don't play to their race's strengths | Enhancement (balance) | Closed |
 | [ISS-002](#iss-002-higher-difficulty-relies-on-a-damage-bonus-instead-of-smarter-play) | Higher difficulty relies on a damage bonus instead of smarter play | Enhancement | Closed |
-| [ISS-003](#iss-003-torpedo-detonation-area-damage-and-burst-fire-are-missing) | Torpedo detonation, area damage and burst fire are missing | Enhancement (fidelity) | Deferred |
+| [ISS-003](#iss-003-torpedo-detonation-area-damage-and-burst-fire-are-missing) | Torpedo detonation, area damage and burst fire are missing | Enhancement (fidelity) | Rejected |
 | [ISS-004](#iss-004-ship-names-can-repeat-in-large-grow--shrink-fleets) | Ship names can repeat in large Grow & shrink fleets | Change request | Closed |
 | [ISS-005](#iss-005-shipyards-can-build-one-ship-past-the-fleet-limit) | Shipyards can build one ship past the fleet limit | Bug (minor) | Closed |
-| [ISS-006](#iss-006-the-app-has-no-icon) | The app has no icon | Change request | Fixed (awaiting verification) |
-| [ISS-007](#iss-007-the-window-can-open-larger-than-the-screen-with-its-title-bar-out-of-reach) | The window can open larger than the screen, with its title bar out of reach | Bug | Fixed (awaiting verification) |
+| [ISS-006](#iss-006-the-app-has-no-icon) | The app has no icon | Change request | Closed |
+| [ISS-007](#iss-007-the-window-can-open-larger-than-the-screen-with-its-title-bar-out-of-reach) | The window can open larger than the screen, with its title bar out of reach | Bug | Closed |
+| [ISS-008](#iss-008-the-game-cant-be-played-on-a-phone) | The game can't be played on a phone | Change request | Approved (stage 2 of 4 built) |
 
 ---
 
@@ -241,10 +242,23 @@ plays somewhat stronger than before).
 ## ISS-003: Torpedo detonation, area damage and burst fire are missing
 
 - **Type:** Enhancement (fidelity to the original)
-- **Status:** Deferred (decision 2026-10-17)
+- **Status:** Rejected (decision 2026-11-08). Previously deferred on 2026-10-17.
 - **Reported:** 2026-10-17, from the gameplay review
-- **Decision:** On hold because the extra commands would complicate the game's controls. May be reconsidered
-  later. If revisited, area damage alone needs no new controls and could be considered separately.
+- **Decision (2026-10-17):** On hold because the extra commands would complicate the game's controls. Area damage
+  alone needs no new controls and could be considered separately.
+- **Decision (2026-11-08):** Rejected. Area damage, the one part that needed no new controls, was tried as an
+  experiment to help a lone ship fighting several attackers, and made no meaningful difference:
+
+  | Torpedo blast radius | Lone ship kills its target first (average over all 12 race pairings) |
+  |---|---|
+  | Off | 4.5% |
+  | 100 units | 4.6% |
+  | 200 units | 4.8% |
+  | 300 units | 4.8% |
+
+  Each figure is from 100 fights per race pairing, with one ship locked on one of three attackers and every ship
+  at Lieutenant. The lone ship survives only about 4 seconds and lands too few hits (about 18 hull damage to its
+  target) for the blast to matter. The experimental code was removed; the game is unchanged.
 
 ### Problem
 
@@ -435,7 +449,7 @@ building a new one.
 ## ISS-006: The app has no icon
 
 - **Type:** Change request
-- **Status:** Open
+- **Status:** Closed 2026-11-08, verified by the user; released in v1.2.0.
 - **Reported:** 2026-10-25, while making icons for the qapow.com apps.
 
 ### Problem
@@ -489,7 +503,8 @@ No icon was ever added: `PlatoEmpire.csproj` has no `ApplicationIcon`, and `Main
 ## ISS-007: The window can open larger than the screen, with its title bar out of reach
 
 - **Type:** Bug
-- **Status:** Fixed (awaiting verification). Approved 2026-10-25 (with the request to start maximized).
+- **Status:** Closed 2026-11-08, verified by the user; released in v1.2.0. (Approved 2026-10-25, with the request to
+  start maximized.)
 - **Reported:** 2026-10-25 by the owner: the main window sometimes opens too big for the screen and is hard to move.
   The owner also asked for the game to start maximized.
 
@@ -546,3 +561,135 @@ nothing limits the window to the screen.
   px inside the 1920×1020 work area.
 - All 212 tests pass.
 - Released in v1.2.0.
+
+---
+
+## ISS-008: The game can't be played on a phone
+
+- **Type:** Change request
+- **Status:** Approved 2026-12-04; in progress. Stage 1 done 2026-12-04; stage 2 built and checked locally, waiting to be published.
+- **Reported:** 2026-12-04, by the owner: "What would it take to create a version of PlatoEmpire that I can play on
+  my phone?" It must be playable on both iPhone (the owner's phone) and Android.
+
+### Problem
+
+The game only runs on Windows. It is built with WPF and controlled by keyboard and mouse: warp keys 0-9, letter keys
+for shields, orbit, bombing, beaming and cloaking, typed commands, and mouse aiming. None of that works on a phone.
+
+### Cause
+
+- **The game core is almost portable already.** The rules, combat, races, bots, difficulty and fleet rules
+  (`src/PlatoEmpire/Game`, about 1,800 lines) depend on Windows only through one math type,
+  `System.Windows.Vector` (used in `BotBrain.cs`, `Entities.cs`, `GameWorld.cs` and `Geo.cs`).
+- **The screen and controls are Windows-only.** The map, galaxy view, side panel and all input handling
+  (`src/PlatoEmpire/UI` and `MainWindow`, about 1,200 lines) are WPF and assume a keyboard, mouse and large
+  screen.
+
+### Why a web app
+
+- **Covers both phones from Windows.** A native iPhone app can only be built and signed on a Mac, and installing it
+  beyond a test device needs Apple's developer account ($99/year). A web app has neither requirement.
+- **Installs like an app.** Opened in Safari (iPhone) or Chrome (Android), it can be added to the home screen, gets
+  its own icon and runs full-screen. Updates reach both phones as soon as they're published, with no app store.
+- **Keeps the C# core and its tests.** Blazor WebAssembly runs the same C# game code in the browser.
+- **App stores stay possible later.** The same web app could be wrapped as a store app; for iPhone that would
+  still need a Mac, so it's a separate, later decision.
+
+### Affected
+
+- `src/PlatoEmpire/Game`: moved into a shared library; `System.Windows.Vector` replaced.
+- `src/PlatoEmpire` (the Windows game) and `tests/PlatoEmpire.Tests`: reference the shared library. No
+  behavior change.
+- **New:** a web project for the phone version, its hosting, and a release step for it.
+- README and original-vs-recreation.md: describe the phone version.
+
+### Tests
+
+- **No test fails.** This is a new version of the game, not a defect.
+- **Test gap:** nothing tests the phone controls or layout. Planned coverage:
+  - unit tests for the touch-control logic (taps and buttons into game commands), kept separate from drawing;
+  - layout and touch checks in the built-in browser at phone screen sizes;
+  - play-tests by the owner on iPhone, plus an Android check.
+
+### Proposed fix
+
+In four stages, each ending with something the owner can check:
+
+1. **Shared core.** Move `src/PlatoEmpire/Game` into a new class library (`src/PlatoEmpire.Core`) with no
+   Windows dependency, replacing `System.Windows.Vector` with a small vector type of our own. The Windows game
+   and tests use the library. *Check:* all tests pass and the Windows game plays exactly as before.
+2. **Playable prototype.** A Blazor WebAssembly app (`src/PlatoEmpire.Web`) that draws the map on an HTML
+   canvas, in landscape, with basic touch controls: tap the map to set course, fire buttons for torpedoes and
+   phasers (aimed at the last tap), a warp slider and a shields button. It has no setup screen yet, so it always
+   starts a game against **one rival empire** (the setup screen's "Rival empires: 1", not one ship against one
+   ship: each side still has a full fleet). Such games typically end in about 15 minutes; games against three
+   rivals rarely finish within 40. It's published to a test page the owner opens on the iPhone. *Check:* the
+   owner judges the feel, speed and readability; touch controls are adjusted over several rounds.
+3. **Full game.**
+   - **Setup screen:** race, rivals, ships, fleet rule, conquest share and difficulty, sized for touch.
+   - **Context buttons:** orbit, bomb, beam up, beam down and cloak, shown only when they apply.
+   - **Pop-up panels:** galaxy map, scoreboard and messages, instead of a permanent sidebar.
+   - **Help:** written for touch controls.
+   - **Pause and resume:** pause automatically when the app is switched away; resume a game in progress.
+   - **Installing:** home-screen install with the ISS-006 ship icon, and offline play once installed.
+4. **Release.** Build and publish the web version from GitHub Actions on version tags, alongside the Windows zip.
+
+### Acceptance
+
+- Playable in Safari on the owner's iPhone and in Chrome on an Android phone, in landscape.
+- Can be added to the home screen and opened full-screen with the ship icon.
+- Every game action is reachable by touch, with no keyboard; nothing important depends on sound.
+- Runs smoothly (target 30 frames per second) on the owner's iPhone.
+- The Windows version is unchanged, and all existing tests still pass.
+
+### Progress
+
+**Stage 1 (shared core): done 2026-12-04.**
+
+- `src/PlatoEmpire/Game` moved (with its git history) into a new library, `src/PlatoEmpire.Core` (.NET 9, no
+  Windows dependency), added to the solution. The Windows game and the tests reference it.
+- `System.Windows.Vector` replaced by the game's own `Vector` (`src/PlatoEmpire.Core/Game/Vector.cs`) with the
+  same name, members and operators, so the game code itself didn't change. Screen code that also uses WPF points
+  says explicitly which `Vector` it means, and `TacticalView` gained a small `Offset` helper for the two places
+  that move a screen point along a game direction.
+- **New tests:** `VectorTests` (53 tests) checks every vector operation the game uses against WPF's own `Vector`,
+  over 51 sets of random values. The only difference is rounding in the 16th-17th significant digit when dividing
+  (WPF multiplies by the reciprocal); the game never divides a vector, so it can't affect play.
+- **Checks:** all 265 tests pass. The seeded `--races` and `--difficulty` runs reproduce the earlier results
+  digit for digit (6.4 / 6.3 / 6.6 / 4.8 worlds; rival wins 0, 2, 6, 11, 13 of 16), so games play out identically.
+  The map renders correctly (`--snapshot`).
+
+**Stage 2 (playable prototype): built 2026-12-04; not yet published.**
+
+- **Shared session** (`src/PlatoEmpire.Core/Play`): `GameSession` runs the game clock from real time (at most
+  0.25 s caught up after a pause, so switching apps doesn't fast-forward the battle), turns screen-independent
+  commands into game actions, and collects new messages. `Snapshot` flattens what the player can see into a list
+  of numbers once per frame (layout documented in the file; hidden cloaked enemies are left out).
+  `GameSession.PhoneDefaults()`: one rival empire, at Ensign while the controls are tuned.
+  **Tests:** `GameSessionTests` (12 tests) covers the clock, commands, snapshot contents and messages.
+- **Web app** (`src/PlatoEmpire.Web`): Blazor WebAssembly with no Razor pages. `GameInterop.cs` exposes the
+  session to JavaScript; `wwwroot/js/game.js` draws the map on a canvas (ported from the Windows map) and handles
+  touch:
+  - tap the map to steer there; the same tap sets the aim point (crosshair);
+  - TORPEDO and PHASER buttons (bottom right; hold to keep firing) fire at the aim point, or straight ahead if
+    nothing has been tapped;
+  - warp slider and SHIELDS button (bottom left); zoom and PAUSE (top right); energy, hull and shield bars (top
+    left); latest messages (top centre);
+  - switching apps pauses the game; holding the phone upright shows "Turn your phone sideways to play."
+- **Checked locally** in the built-in browser at an iPhone 14's landscape size (844x390): the game loads, tap to
+  steer and aim, torpedoes, shields, zoom and pause all work, no console errors, and it draws a steady 30 frames per
+  second. Portrait shows the rotate message.
+- **Download:** about 3.3 MB on the first visit if GitHub Pages compresses the files, 8.5 MB if not; cached after
+  that.
+- **Publishing:** `.github/workflows/pages.yml` builds the web app and publishes it to
+  `https://johnovanni.github.io/PlatoEmpire/` on changes to main. Waiting for the owner's go-ahead to push and to
+  set the repository's Pages source to "GitHub Actions".
+- **Noted for stage 3:** the welcome message says "(Press H for help.)", which comes from the shared game text and
+  doesn't apply on a phone.
+
+### Open questions
+
+- **Hosting:** decided 2026-12-04: GitHub Pages (`https://johnovanni.github.io/PlatoEmpire/`).
+- **Default game on phones:** one rival empire is proposed for shorter sessions (still selectable up to three on
+  the setup screen); the owner may prefer another default.
+- **Scope of stage 2:** whether the prototype should be shown before stage 3 starts (recommended).

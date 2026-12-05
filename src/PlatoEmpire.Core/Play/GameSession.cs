@@ -29,6 +29,23 @@ public sealed class GameSession
     /// at Ensign while the touch controls are being tuned.</summary>
     public static GameSettings PhoneDefaults() => new() { Opponents = 1, Difficulty = 2 };
 
+    /// <summary>
+    /// A game from the phone's setup screen (ISS-008 stage 3). Choices outside the Windows setup screen's ranges
+    /// (empire, 1-3 rival empires, 1-8 ships per rival, 0-7 allied ships, conquest at 60/75/90% or off, fixed or
+    /// growing fleets, difficulty 1-5) are brought back into range, so a stale saved choice can't break a game.
+    /// </summary>
+    public static GameSettings Setup(Team race, int rivals, int shipsPerRival, int allies, int conquestPercent,
+        FleetRule fleetRule, int difficulty) => new()
+    {
+        PlayerTeam = RaceStats.Empires.Contains(race) ? race : Team.Federation,
+        Opponents = Math.Clamp(rivals, 1, 3),
+        ShipsPerEmpire = Math.Clamp(shipsPerRival, 1, 8),
+        AlliedBots = Math.Clamp(allies, 0, 7),
+        ConquestPercent = conquestPercent is 0 or 60 or 75 or 90 ? conquestPercent : 60,
+        FleetRule = Enum.IsDefined(fleetRule) ? fleetRule : FleetRule.Fixed,
+        Difficulty = Math.Clamp(difficulty, 1, DifficultyProfile.Levels.Length),
+    };
+
     public GameWorld World { get; }
     public bool Paused { get; set; }
     public string[] PlanetNames { get; }
@@ -49,6 +66,7 @@ public sealed class GameSession
         while (accumulator >= StepSeconds)
         {
             World.Step();
+            ApproachOrbit();
             accumulator -= StepSeconds;
             steps++;
         }
@@ -63,6 +81,7 @@ public sealed class GameSession
     public void SteerToward(double x, double y)
     {
         if (!Me.Alive) return;
+        orbitRequested = null;
         World.SetCourse(Me, AngleTo(x, y));
         if (Me.DesiredWarp == 0 && Me.Orbiting == null) World.SetWarp(Me, Math.Min(4, Me.Stats.MaxWarp));
     }
@@ -122,9 +141,82 @@ public sealed class GameSession
         return World.FirePhaser(Me, angle);
     }
 
-    public void SetWarp(double warp) => World.SetWarp(Me, warp);
+    public void SetWarp(double warp)
+    {
+        orbitRequested = null;
+        World.SetWarp(Me, warp);
+    }
 
     public void ToggleShields() => World.SetShields(Me, !Me.ShieldsUp);
+
+    // ------------------------------------------------------------------ planets and cloak (ISS-008 stage 3)
+
+    /// <summary>How close a planet must be for the ORBIT button to appear: about twice the distance at which a ship
+    /// can enter orbit, so there's room to slow down on the way in.</summary>
+    public const double OrbitApproachRange = GameWorld.OrbitEnterRange * 2;
+
+    /// <summary>Warp used while heading in to orbit: slow enough to enter orbit (warp 3 or less).</summary>
+    public const double OrbitApproachWarp = 2;
+
+    Planet? orbitRequested;
+
+    /// <summary>The planet ORBIT would go to: the nearest one within <see cref="OrbitApproachRange"/>, while the
+    /// player's ship is alive and not already in orbit.</summary>
+    public Planet? OrbitCandidate
+    {
+        get
+        {
+            if (!Me.Alive || Me.Orbiting != null) return null;
+            var p = World.Planets.MinBy(pl => (pl.Pos - Me.Pos).LengthSquared)!;
+            return (p.Pos - Me.Pos).Length <= OrbitApproachRange ? p : null;
+        }
+    }
+
+    /// <summary>True while the ship is heading in to orbit after ORBIT was tapped.</summary>
+    public bool OrbitRequested => orbitRequested != null;
+
+    /// <summary>
+    /// The ORBIT button. Enters orbit at once if the game allows it (close enough, warp 3 or less). Otherwise, if a
+    /// planet is near, steers toward it at warp 2 and enters orbit on arrival; steering elsewhere or changing warp
+    /// cancels that. With no planet near, the game explains why it can't orbit.
+    /// </summary>
+    public void Orbit()
+    {
+        if (!Me.Alive || Me.Orbiting != null) return;
+        var p = OrbitCandidate;
+        if (p == null || ((p.Pos - Me.Pos).Length <= GameWorld.OrbitEnterRange && Me.Warp <= 3.01))
+        {
+            World.EnterOrbit(Me);   // enters orbit, or posts the reason it can't
+            orbitRequested = null;
+            return;
+        }
+        orbitRequested = p;
+        World.SetCourse(Me, Geo.AngleOf(p.Pos - Me.Pos));
+        World.SetWarp(Me, Math.Min(OrbitApproachWarp, Me.Stats.MaxWarp));
+    }
+
+    void ApproachOrbit()
+    {
+        if (orbitRequested is not { } p) return;
+        if (!Me.Alive || Me.Orbiting != null) { orbitRequested = null; return; }
+        var toPlanet = p.Pos - Me.Pos;
+        if (toPlanet.Length <= GameWorld.OrbitEnterRange && Me.Warp <= 3.01)
+        {
+            orbitRequested = null;
+            World.EnterOrbit(Me);
+            return;
+        }
+        World.SetCourse(Me, Geo.AngleOf(toPlanet));   // keep heading for it as the ship turns
+    }
+
+    /// <summary>The BOMB, BEAM UP and BEAM DOWN buttons, while in orbit. Tapping the one in progress stops it;
+    /// the game explains when one can't be done (own planet, bays full, no armies aboard...).</summary>
+    public void Bomb() => World.SetAction(Me, OrbitAction.Bomb);
+    public void BeamUp() => World.SetAction(Me, OrbitAction.BeamUp);
+    public void BeamDown() => World.SetAction(Me, OrbitAction.BeamDown);
+
+    /// <summary>The CLOAK button, shown only for ships that have a cloaking device (Romulans).</summary>
+    public void ToggleCloak() => World.SetCloak(Me, !Me.Cloaked);
 
     /// <summary>Messages posted since the last call, oldest first.</summary>
     public IReadOnlyList<GameMessage> TakeNewMessages()
@@ -134,5 +226,6 @@ public sealed class GameSession
         return taken;
     }
 
-    public double[] Snapshot() => Play.Snapshot.Write(World, Paused, Target?.Id ?? -1);
+    public double[] Snapshot() =>
+        Play.Snapshot.Write(World, Paused, Target?.Id ?? -1, OrbitCandidate is { } p ? World.Planets.IndexOf(p) : -1, OrbitRequested);
 }

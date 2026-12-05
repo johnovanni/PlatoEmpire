@@ -103,7 +103,7 @@ html, body {
     pointer-events: none;
     transform-origin: 0 0;
 }
-#topright, #left, #right, #gameover { pointer-events: auto; }
+#topright, #left, #right, #actions, #gameover { pointer-events: auto; }
 
 .short { display: none; }
 
@@ -203,7 +203,80 @@ button:active, button.on {
     display: flex;
     gap: var(--row-gap);
 }
+/* Above the weapons: the context buttons (orbit, bomb, beam, cloak). */
+#actions {
+    position: fixed;
+    right: var(--safe-right);
+    bottom: calc(var(--safe-bottom) + var(--weapon-h) + var(--row-gap));
+    display: flex;
+    gap: 8px;
+}
+#actions button[hidden] { display: none; }
 #right button { min-width: var(--weapon-w); min-height: var(--weapon-h); font-size: var(--weapon-font); }
+
+/* Shown while paused. */
+#pauseMenu {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 14px 22px 18px;
+    background: rgba(0, 0, 0, 0.85);
+    border: 2px solid var(--plasma);
+    border-radius: 12px;
+    pointer-events: auto;
+}
+#pauseMenu[hidden] { display: none; }
+.menuTitle { text-align: center; font-size: 20px; font-weight: bold; letter-spacing: 0.3em; }
+
+/* The setup screen: choices scroll; ENGAGE always stays in view. */
+#setup {
+    position: fixed;
+    inset: 0;
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+    background: #000;
+}
+#setup[hidden] { display: none; }
+#setupScroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    touch-action: pan-y;   /* scrolls with a finger; no zooming */
+    -webkit-overflow-scrolling: touch;
+}
+.setupTitle { text-align: center; font-size: clamp(20px, 7vh, 34px); font-weight: bold; }
+.setupSub { text-align: center; font-size: 11px; color: var(--plasma-dim); margin-bottom: 4px; }
+.setupGrid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
+    gap: 2px 18px;
+    max-width: 900px;
+    margin: 0 auto;
+}
+.setupGrid .wide { grid-column: 1 / -1; }
+.setupGrid h2 { font-size: 11px; font-weight: normal; color: var(--plasma-dim); margin: 8px 0 4px; letter-spacing: 0.08em; }
+.setupGrid p { font-size: 12px; line-height: 1.35; margin: 6px 0 0; color: var(--plasma-bright); min-height: 2.7em; }
+.choices { display: flex; flex-wrap: wrap; gap: 6px; }
+.choices button {
+    --c: var(--plasma);
+    color: var(--c);
+    border-color: var(--c);
+    min-width: 44px;
+    min-height: 40px;
+    padding: 0 10px;
+    font-size: 13px;
+    touch-action: manipulation;
+}
+.choices button.on { background: var(--c); color: #000; }
+#engage { align-self: center; min-width: 200px; font-size: 17px; letter-spacing: 0.2em; touch-action: manipulation; }
 
 #gameover {
     position: fixed;

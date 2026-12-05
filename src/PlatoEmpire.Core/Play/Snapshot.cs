@@ -15,21 +15,24 @@ namespace PlatoEmpire.Play;
 /// </summary>
 public static class Snapshot
 {
-    /// <summary>Version 2 added the target ship (ISS-010).</summary>
-    public const int FormatVersion = 2;
+    /// <summary>Version 2 added the target ship (ISS-010); version 3 the orbit and cloak buttons' state.</summary>
+    public const int FormatVersion = 3;
 
     // Header indexes.
     public const int Version = 0, Tick = 1, Result = 2, Paused = 3, PlayerAlive = 4, PlayerX = 5, PlayerY = 6,
         Heading = 7, DesiredHeading = 8, Warp = 9, DesiredWarp = 10, MaxWarp = 11, Energy = 12, Hull = 13,
         Shield = 14, ShieldsUp = 15, RespawnSeconds = 16, PlayerTeam = 17, ConquestLeader = 18,
         ConquestSeconds = 19, Armies = 20, ArmyCapacity = 21, TorpsFree = 22, TorpsMax = 23, PhaserReady = 24,
-        Cloaked = 25, OrbitingPlanet = 26, TargetId = 27;
-    public const int HeaderLength = 28;
+        Cloaked = 25, OrbitingPlanet = 26, TargetId = 27, OrbitAction = 28, OrbitCandidate = 29,
+        OrbitRequested = 30, CanCloak = 31;
+    public const int HeaderLength = 32;
 
     public const int PlanetFields = 5, ShipFields = 9, TorpedoFields = 5, BeamFields = 7, ExplosionFields = 5;
 
     /// <param name="targetId">Id of the ship the player's weapons are aimed at, or -1 for none.</param>
-    public static double[] Write(GameWorld w, bool paused, int targetId = -1)
+    /// <param name="orbitCandidate">Index of the planet the ORBIT button would go to, or -1 for none.</param>
+    /// <param name="orbitRequested">Whether the ship is heading in to orbit.</param>
+    public static double[] Write(GameWorld w, bool paused, int targetId = -1, int orbitCandidate = -1, bool orbitRequested = false)
     {
         var me = w.Player;
         var d = new List<double>(HeaderLength + 600);
@@ -63,6 +66,10 @@ public static class Snapshot
         d.Add(B(me.Cloaked));
         d.Add(me.Orbiting is { } orbit ? w.Planets.IndexOf(orbit) : -1);
         d.Add(targetId);
+        d.Add((int)me.Action);   // OrbitAction: 0 none, 1 bomb, 2 beam up, 3 beam down
+        d.Add(orbitCandidate);
+        d.Add(B(orbitRequested));
+        d.Add(B(me.Stats.CanCloak));
 
         d.Add(w.Planets.Count);
         foreach (var p in w.Planets)

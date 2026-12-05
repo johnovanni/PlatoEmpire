@@ -13,9 +13,10 @@ const H = {
     version: 0, tick: 1, result: 2, paused: 3, alive: 4, x: 5, y: 6, heading: 7, desiredHeading: 8, warp: 9,
     desiredWarp: 10, maxWarp: 11, energy: 12, hull: 13, shield: 14, shieldsUp: 15, respawn: 16, playerTeam: 17,
     conquestLeader: 18, conquestSeconds: 19, armies: 20, armyCap: 21, torpsFree: 22, torpsMax: 23,
-    phaserReady: 24, cloaked: 25, orbiting: 26, target: 27, length: 28,
+    phaserReady: 24, cloaked: 25, orbiting: 26, target: 27, action: 28, orbitCandidate: 29, orbitRequested: 30,
+    canCloak: 31, length: 32,
 };
-const FORMAT_VERSION = 2;
+const FORMAT_VERSION = 3;
 
 // Game constants used for drawing (GameWorld.cs).
 const ORBIT_RADIUS = 130;
@@ -59,8 +60,10 @@ async function init() {
     preventPageZoom();
 
     wireControls();
+    buildSetup();
     el('loading').hidden = true;
     el('hud').hidden = false;
+    openSetup();
     requestAnimationFrame(frame);
 }
 
@@ -100,6 +103,8 @@ function wireControls() {
     holdToRepeat(el('phaser'), () => { if (!paused) game.FirePhaser(); }, 300);
 
     el('shields').addEventListener('pointerdown', e => { e.preventDefault(); game.ToggleShields(); });
+    for (const [id, command] of [['orbit', 'Orbit'], ['bomb', 'Bomb'], ['beamUp', 'BeamUp'], ['beamDown', 'BeamDown'], ['cloak', 'ToggleCloak']])
+        el(id).addEventListener('pointerdown', e => { e.preventDefault(); if (!paused) game[command](); });
 
     const warp = el('warp');
     warp.addEventListener('input', () => { warpDragging = true; game.SetWarp(Number(warp.value)); });
@@ -109,16 +114,9 @@ function wireControls() {
     el('zoomIn').addEventListener('pointerdown', e => { e.preventDefault(); zoomTo(viewRadius / 1.25); });
     el('zoomOut').addEventListener('pointerdown', e => { e.preventDefault(); zoomTo(viewRadius * 1.25); });
     el('pause').addEventListener('pointerdown', e => { e.preventDefault(); setPaused(!paused); });
-    el('newgame').addEventListener('pointerdown', e => {
-        e.preventDefault();
-        game.NewGame();
-        loadNames();
-        tapMark = null;
-        maxWarpSeen = 0;
-        messages.length = 0;
-        el('gameover').hidden = true;
-        setPaused(false);
-    });
+    el('resume').addEventListener('click', () => setPaused(false));
+    el('newgameFromPause').addEventListener('click', openSetup);
+    el('newgame').addEventListener('click', openSetup);
 
     // Switching apps pauses the game; it stays paused until the pause button is tapped.
     document.addEventListener('visibilitychange', () => { if (document.hidden) setPaused(true); });
@@ -176,7 +174,8 @@ function tapAt(sx, sy) {
  * zoomed the controls are kept on screen and the zoom is undone.
  */
 function preventPageZoom() {
-    const exempt = e => e.target instanceof Element && e.target.closest('#warp');
+    // The warp slider drags, and the setup screen scrolls (its own CSS stops zooming there).
+    const exempt = e => e.target instanceof Element && e.target.closest('#warp, #setup');
     const block = e => { if (!exempt(e)) e.preventDefault(); };
     const opts = { passive: false };
     document.addEventListener('touchstart', e => { if (e.touches.length > 1) e.preventDefault(); }, opts);
@@ -187,7 +186,7 @@ function preventPageZoom() {
         if (now - lastEnd < 400) block(e);   // the second tap of a double tap
         lastEnd = now;
     }, opts);
-    for (const type of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(type, e => e.preventDefault(), opts);
+    for (const type of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(type, e => e.preventDefault(), opts);   // pinches
     document.addEventListener('dblclick', e => e.preventDefault(), opts);
 
     const vv = window.visualViewport;
@@ -215,6 +214,77 @@ function setPaused(value) {
     game.SetPaused(value);
     el('pause').classList.toggle('on', value);
     el('pause').textContent = value ? 'RESUME' : 'PAUSE';
+    el('pauseMenu').hidden = !value || !el('setup').hidden || !el('gameover').hidden;
+}
+
+// ------------------------------------------------------------------ setup screen (ISS-008 stage 3)
+
+const SETUP_KEY = 'empire.setup';
+// The phone's defaults (GameSession.PhoneDefaults): one rival empire, at Ensign. Race values are team numbers.
+const choice = { race: 0, rivals: 1, ships: 4, allies: 3, conquest: 60, fleet: 0, difficulty: 2 };
+let raceInfo = {}, difficultyInfo = [];
+
+function buildSetup() {
+    try { Object.assign(choice, JSON.parse(localStorage.getItem(SETUP_KEY)) ?? {}); } catch { /* no saved choices */ }
+
+    const races = game.RaceInfo(), levels = game.DifficultyInfo();
+    const range = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => ({ value: from + i, label: String(from + i) }));
+    const raceOptions = [];
+    for (let k = 0; k < races.length; k += 4) {
+        const team = Number(races[k]);
+        raceInfo[team] = { name: races[k + 1], description: races[k + 2], maxWarp: races[k + 3] };
+        raceOptions.push({ value: team, label: races[k + 1].toUpperCase(), color: TEAM_COLORS[team] });
+    }
+    for (let k = 0; k < levels.length; k += 2) difficultyInfo.push({ name: levels[k], description: levels[k + 1] });
+
+    const options = {
+        race: raceOptions,
+        rivals: range(1, 3),
+        ships: range(1, 8),
+        allies: range(0, 7),
+        conquest: [{ value: 60, label: '60%' }, { value: 75, label: '75%' }, { value: 90, label: '90%' }, { value: 0, label: 'OFF: DESTROY ALL' }],
+        fleet: [{ value: 0, label: 'FIXED (ORIGINAL)' }, { value: 1, label: 'GROW & SHRINK' }],
+        difficulty: difficultyInfo.map((d, i) => ({ value: i + 1, label: `${i + 1} ${d.name.toUpperCase()}` })),
+    };
+    for (const box of document.querySelectorAll('#setup .choices')) {
+        const key = box.dataset.key;
+        for (const o of options[key]) {
+            const b = document.createElement('button');
+            b.textContent = o.label;
+            b.dataset.value = String(o.value);
+            if (o.color) b.style.setProperty('--c', o.color);
+            b.addEventListener('click', () => { choice[key] = o.value; showChoices(); });
+            box.append(b);
+        }
+    }
+    el('engage').addEventListener('click', startGame);
+}
+
+function showChoices() {
+    for (const box of document.querySelectorAll('#setup .choices'))
+        for (const b of box.children) b.classList.toggle('on', Number(b.dataset.value) === choice[box.dataset.key]);
+    const race = raceInfo[choice.race] ?? raceInfo[0];
+    el('raceDesc').textContent = `${race.description}  (Top speed: warp ${race.maxWarp}.)`;
+    el('raceDesc').style.color = TEAM_COLORS[choice.race] ?? PLASMA;
+    el('difficultyDesc').textContent = (difficultyInfo[choice.difficulty - 1] ?? difficultyInfo[0]).description;
+}
+
+function openSetup() {
+    el('gameover').hidden = true;
+    el('setup').hidden = false;
+    setPaused(true);
+    showChoices();
+}
+
+function startGame() {
+    try { localStorage.setItem(SETUP_KEY, JSON.stringify(choice)); } catch { /* not saved; fine */ }
+    game.NewGame(choice.race, choice.rivals, choice.ships, choice.allies, choice.conquest, choice.fleet, choice.difficulty);
+    loadNames();
+    tapMark = null;
+    maxWarpSeen = 0;
+    messages.length = 0;
+    el('setup').hidden = true;
+    setPaused(false);
 }
 
 /** Keeps a touch's events coming to the element it started on, even if the finger slides off. */
@@ -486,7 +556,6 @@ function drawBanners(h) {
         const msg = h[H.respawn] < 0 ? 'SHIP DESTROYED - NO WORLDS LEFT' : `SHIP DESTROYED - NEW SHIP IN ${h[H.respawn]}`;
         text(msg, width / 2, height / 2 - 40, PLASMA, 18, 'center');
     }
-    if (paused) text('- PAUSED -', width / 2, height / 2 - 70, PLASMA, 22, 'center');
 }
 
 // ------------------------------------------------------------------ HUD
@@ -503,6 +572,7 @@ function updateHud(s) {
     el('readout').textContent = `TORPS ${h[H.torpsFree]}/${h[H.torpsMax]}  ARMIES ${h[H.armies]}/${h[H.armyCap]}\n`
         + (target ? `TARGET ${target}` : 'NO TARGET: FIRING AHEAD');
     el('shields').classList.toggle('on', h[H.shieldsUp] === 1);
+    updateActions(s);
 
     // Warp: the slider's top is the ship's top speed; it follows the game unless being dragged.
     // (The game reports a lower top speed when the ship is damaged; the slider keeps the undamaged one.)
@@ -525,6 +595,23 @@ function updateHud(s) {
     }
 }
 
+/** Shows the context buttons that apply right now, lit while their operation is under way. */
+function updateActions(s) {
+    const h = s.h, alive = h[H.alive] === 1, orbiting = h[H.orbiting];
+    const planet = orbiting >= 0 ? s.planets[orbiting] : null, mine = planet && planet.owner === h[H.playerTeam];
+    const action = h[H.action];   // 0 none, 1 bomb, 2 beam up, 3 beam down
+    const show = (id, visible, on) => {
+        const b = el(id);
+        if (b.hidden !== !visible) b.hidden = !visible;
+        b.classList.toggle('on', visible && on);
+    };
+    show('orbit', alive && h[H.orbitCandidate] >= 0, h[H.orbitRequested] === 1);
+    show('bomb', alive && planet && !mine, action === 1);
+    show('beamUp', alive && mine, action === 2);
+    show('beamDown', alive && planet && (h[H.armies] > 0 || action === 3), action === 3);
+    show('cloak', alive && h[H.canCloak] === 1, h[H.cloaked] === 1);
+}
+
 function escapeHtml(s) {
     return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 }
@@ -540,13 +627,15 @@ window.empireLayoutCheck = () => {
     const sample = 'Klingon ship K2 destroyed by torpedo from F1 Enterprise near Rigel';
     el('messages').innerHTML = [1, 2, 3].map(() => `<div>${sample}</div>`).join('');
     shownMessages = '';   // the next frame puts the real messages back
+    // The most context buttons shown at once (in orbit of an enemy world, with armies aboard, in a Romulan ship).
+    for (const id of ['orbit', 'bomb', 'beamUp', 'beamDown', 'cloak']) el(id).hidden = !['bomb', 'beamDown', 'cloak'].includes(id);
 
     const problems = [];
     for (const c of document.querySelectorAll('#hud button:not(#newgame), #warp, #status, #messages')) {
         const r = c.getBoundingClientRect();
         if (r.left < 0 || r.top < 0 || r.right > w + 0.5 || r.bottom > h + 0.5) problems.push(`${c.id} is off screen`);
     }
-    const parts = ['status', 'messages', 'topright', 'left', 'right'].map(id => ({ id, r: el(id).getBoundingClientRect() }));
+    const parts = ['status', 'messages', 'topright', 'left', 'right', 'actions'].map(id => ({ id, r: el(id).getBoundingClientRect() }));
     for (let i = 0; i < parts.length; i++)
         for (let j = i + 1; j < parts.length; j++) {
             const a = parts[i].r, b = parts[j].r;

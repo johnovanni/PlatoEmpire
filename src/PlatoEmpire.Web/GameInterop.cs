@@ -18,8 +18,21 @@ public static partial class GameInterop
     [JSImport("start", "game")]
     internal static partial void Start();
 
+    /// <summary>Starts a new game with the setup screen's choices (see <see cref="GameSession.Setup"/>).</summary>
     [JSExport]
-    public static void NewGame() => session = new GameSession(GameSession.PhoneDefaults());
+    public static void NewGame(int race, int rivals, int shipsPerRival, int allies, int conquestPercent, int fleetRule, int difficulty) =>
+        session = new GameSession(GameSession.Setup((Team)race, rivals, shipsPerRival, allies, conquestPercent, (FleetRule)fleetRule, difficulty));
+
+    /// <summary>For the setup screen: team number, name, description and top warp of each empire, in a flat list.</summary>
+    [JSExport]
+    [return: JSMarshalAs<JSType.Array<JSType.String>>]
+    public static string[] RaceInfo() =>
+        [.. RaceStats.Empires.SelectMany(t => { var r = RaceStats.For(t); return new[] { ((int)t).ToString(), r.Name, r.Description, r.MaxWarp.ToString() }; })];
+
+    /// <summary>For the setup screen: name and description of each difficulty level, in a flat list.</summary>
+    [JSExport]
+    [return: JSMarshalAs<JSType.Array<JSType.String>>]
+    public static string[] DifficultyInfo() => [.. DifficultyProfile.Levels.SelectMany(d => new[] { d.Name, d.Description })];
 
     /// <summary>Advances the game by real elapsed seconds and returns what to draw (layout: <see cref="Snapshot"/>).</summary>
     [JSExport]
@@ -67,4 +80,20 @@ public static partial class GameInterop
 
     [JSExport]
     public static void SetPaused(bool paused) => session.Paused = paused;
+
+    /// <summary>The context buttons (ISS-008 stage 3): see the <see cref="GameSession"/> methods of the same names.</summary>
+    [JSExport]
+    public static void Orbit() => session.Orbit();
+
+    [JSExport]
+    public static void Bomb() => session.Bomb();
+
+    [JSExport]
+    public static void BeamUp() => session.BeamUp();
+
+    [JSExport]
+    public static void BeamDown() => session.BeamDown();
+
+    [JSExport]
+    public static void ToggleCloak() => session.ToggleCloak();
 }

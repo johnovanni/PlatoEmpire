@@ -41,9 +41,24 @@
             <button id="shields"><span class="full">SHIELDS</span><span class="short">SHLD</span></button>
         </div>
 
+        <!-- Shown only when they apply: ORBIT near a planet; BOMB, BEAM UP and BEAM DOWN in orbit; CLOAK for Romulans. -->
+        <div id="actions">
+            <button id="orbit" hidden>ORBIT</button>
+            <button id="bomb" hidden>BOMB</button>
+            <button id="beamUp" hidden><span class="full">BEAM UP</span><span class="short">BEAM&uarr;</span></button>
+            <button id="beamDown" hidden><span class="full">BEAM DOWN</span><span class="short">BEAM&darr;</span></button>
+            <button id="cloak" hidden>CLOAK</button>
+        </div>
+
         <div id="right">
             <button id="phaser"><span class="full">PHASER</span><span class="short">PHSR</span></button>
             <button id="torp"><span class="full">TORPEDO</span><span class="short">TORP</span></button>
+        </div>
+
+        <div id="pauseMenu" hidden>
+            <div class="menuTitle">PAUSED</div>
+            <button id="resume">RESUME</button>
+            <button id="newgameFromPause">NEW GAME</button>
         </div>
 
         <div id="gameover" hidden>
@@ -51,6 +66,32 @@
             <div id="gameoverText"></div>
             <button id="newgame">NEW GAME</button>
         </div>
+    </div>
+
+    <!-- The setup screen (ISS-008 stage 3); the choice buttons are filled in by game.js. -->
+    <div id="setup" hidden>
+        <div id="setupScroll">
+            <div class="setupTitle">E M P I R E</div>
+            <div class="setupSub">after the PLATO lesson 'empire' by John Daleske, 1973</div>
+            <div class="setupGrid">
+                <section class="wide">
+                    <h2>YOUR EMPIRE</h2>
+                    <div class="choices" data-key="race"></div>
+                    <p id="raceDesc"></p>
+                </section>
+                <section><h2>RIVAL EMPIRES</h2><div class="choices" data-key="rivals"></div></section>
+                <section><h2>SHIPS PER RIVAL</h2><div class="choices" data-key="ships"></div></section>
+                <section><h2>ALLIED SHIPS</h2><div class="choices" data-key="allies"></div></section>
+                <section><h2>VICTORY: HOLD THIS SHARE FOR 30s</h2><div class="choices" data-key="conquest"></div></section>
+                <section><h2>FLEET SIZE VS. WORLDS HELD</h2><div class="choices" data-key="fleet"></div></section>
+                <section class="wide">
+                    <h2>DIFFICULTY</h2>
+                    <div class="choices" data-key="difficulty"></div>
+                    <p id="difficultyDesc"></p>
+                </section>
+            </div>
+        </div>
+        <button id="engage">ENGAGE</button>
     </div>
 
     <div id="rotate">Turn your phone sideways to play.</div>

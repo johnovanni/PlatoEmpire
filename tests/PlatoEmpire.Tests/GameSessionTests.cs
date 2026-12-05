@@ -25,6 +25,41 @@ public class GameSessionTests
     }
 
     [Fact]
+    public void The_setup_screen_choices_become_the_game_settings()
+    {
+        var s = GameSession.Setup(Team.Romulan, rivals: 2, shipsPerRival: 6, allies: 1, conquestPercent: 75,
+            FleetRule.ScaleWithWorlds, difficulty: 4);
+
+        Assert.Equal(Team.Romulan, s.PlayerTeam);
+        Assert.Equal(2, s.Opponents);
+        Assert.Equal(6, s.ShipsPerEmpire);
+        Assert.Equal(1, s.AlliedBots);
+        Assert.Equal(75, s.ConquestPercent);
+        Assert.Equal(FleetRule.ScaleWithWorlds, s.FleetRule);
+        Assert.Equal(4, s.Difficulty);
+
+        var w = new GameWorld(s);
+        Assert.Equal(Team.Romulan, w.Player.Team);
+        Assert.Equal(3, w.ActiveTeams.Count);
+    }
+
+    [Fact]
+    public void Setup_choices_out_of_range_are_brought_back_into_range()
+    {
+        var s = GameSession.Setup(Team.Neutral, rivals: 9, shipsPerRival: 0, allies: 20, conquestPercent: 33,
+            (FleetRule)7, difficulty: 99);
+
+        Assert.Equal(Team.Federation, s.PlayerTeam);
+        Assert.Equal(3, s.Opponents);
+        Assert.Equal(1, s.ShipsPerEmpire);
+        Assert.Equal(7, s.AlliedBots);
+        Assert.Equal(60, s.ConquestPercent);
+        Assert.Equal(FleetRule.Fixed, s.FleetRule);
+        Assert.Equal(DifficultyProfile.Levels.Length, s.Difficulty);
+        Assert.Equal(0, GameSession.Setup(Team.Klingon, 1, 4, 3, 0, FleetRule.Fixed, 1).ConquestPercent);   // "off" is allowed
+    }
+
+    [Fact]
     public void One_second_of_real_time_runs_thirty_game_steps()
     {
         var session = Session();
@@ -276,6 +311,159 @@ public class GameSessionTests
         session.Tap(enemy.Pos.X, enemy.Pos.Y, 50);
 
         Assert.Equal(enemy.Id, Snapshot.Read(session.Snapshot()).TargetId);
+    }
+
+    // ------------------------------------------------------------------ planets and cloak (ISS-008 stage 3)
+
+    /// <summary>Parks the player <paramref name="distance"/> east of a planet, moving at <paramref name="warp"/>.</summary>
+    static void ParkNear(Ship me, Planet p, double distance, double warp = 0, double heading = 0)
+    {
+        TestWorld.Park(me, p.Pos + new Vector(distance, 0), heading);
+        me.Warp = me.DesiredWarp = warp;
+    }
+
+    static void RunSeconds(GameSession session, double seconds)
+    {
+        for (double t = 0; t < seconds; t += 0.25) session.Advance(0.25);
+    }
+
+    [Fact]
+    public void The_orbit_button_appears_only_near_a_planet()
+    {
+        var (session, me, _) = Duel();
+        Assert.Null(session.OrbitCandidate);   // parked in deep space
+
+        var home = TestWorld.ColonyOf(session.World, me.Team);
+        ParkNear(me, home, GameSession.OrbitApproachRange - 20);
+        Assert.Same(home, session.OrbitCandidate);
+
+        session.Orbit();
+        RunSeconds(session, 20);
+        Assert.Same(home, me.Orbiting);
+        Assert.Null(session.OrbitCandidate);   // already in orbit
+    }
+
+    [Fact]
+    public void Orbit_is_entered_at_once_when_close_and_slow()
+    {
+        var (session, me, _) = Duel();
+        var colony = TestWorld.ColonyOf(session.World, me.Team);
+        ParkNear(me, colony, 200, warp: 2);
+
+        session.Orbit();
+
+        Assert.Same(colony, me.Orbiting);
+        Assert.False(session.OrbitRequested);
+    }
+
+    [Fact]
+    public void Orbit_from_further_out_at_speed_heads_in_slows_down_and_arrives()
+    {
+        var (session, me, _) = Duel();
+        var colony = TestWorld.ColonyOf(session.World, me.Team);
+        ParkNear(me, colony, 500, warp: 8, heading: 0);   // racing north, past the planet
+
+        session.Orbit();
+        Assert.True(session.OrbitRequested);
+        Assert.Equal(GameSession.OrbitApproachWarp, me.DesiredWarp);
+
+        RunSeconds(session, 30);
+        Assert.Same(colony, me.Orbiting);
+        Assert.False(session.OrbitRequested);
+    }
+
+    [Fact]
+    public void Changing_warp_or_steering_away_cancels_the_approach()
+    {
+        var (session, me, _) = Duel();
+        var colony = TestWorld.ColonyOf(session.World, me.Team);
+        ParkNear(me, colony, 500, warp: 8);
+        session.Orbit();
+
+        session.SetWarp(6);
+        Assert.False(session.OrbitRequested);
+
+        session.Orbit();
+        session.Tap(me.Pos.X + 3000, me.Pos.Y, 10);   // steer away, into empty space
+        Assert.False(session.OrbitRequested);
+    }
+
+    [Fact]
+    public void Orbit_with_no_planet_near_explains_why()
+    {
+        var (session, me, _) = Duel();
+        session.TakeNewMessages();
+
+        session.Orbit();
+
+        Assert.Null(me.Orbiting);
+        Assert.Contains(session.TakeNewMessages(), m => m.Text.Contains("No planet close enough"));
+    }
+
+    [Fact]
+    public void Bomb_and_beam_buttons_start_and_stop_orbit_operations()
+    {
+        var (session, me, _) = Duel();
+        var w = session.World;
+        var enemyWorld = TestWorld.ColonyOf(w, TestWorld.Rival(w));
+        enemyWorld.Armies = 10;
+        ParkNear(me, enemyWorld, 200);
+        session.Orbit();
+
+        session.Bomb();
+        Assert.Equal(OrbitAction.Bomb, me.Action);
+        session.Bomb();   // tapping it again stops
+        Assert.Equal(OrbitAction.None, me.Action);
+
+        me.Armies = 2;
+        session.BeamDown();
+        Assert.Equal(OrbitAction.BeamDown, me.Action);
+
+        var mine = TestWorld.ColonyOf(w, me.Team);
+        mine.Armies = 10;
+        me.Armies = 0;
+        ParkNear(me, mine, 200);
+        session.Orbit();
+        session.BeamUp();
+        Assert.Equal(OrbitAction.BeamUp, me.Action);
+    }
+
+    [Fact]
+    public void Only_ships_with_a_cloaking_device_can_cloak()
+    {
+        var fed = Session(s => s.PlayerTeam = Team.Federation);
+        fed.ToggleCloak();
+        Assert.False(fed.World.Player.Cloaked);
+        Assert.Equal(0, fed.Snapshot()[Snapshot.CanCloak]);
+
+        var rom = Session(s => s.PlayerTeam = Team.Romulan);
+        rom.ToggleCloak();
+        Assert.True(rom.World.Player.Cloaked);
+        Assert.Equal(1, rom.Snapshot()[Snapshot.CanCloak]);
+        rom.ToggleCloak();
+        Assert.False(rom.World.Player.Cloaked);
+    }
+
+    [Fact]
+    public void Snapshot_reports_the_orbit_buttons_state()
+    {
+        var (session, me, _) = Duel();
+        var w = session.World;
+        var colony = TestWorld.ColonyOf(w, me.Team);
+        ParkNear(me, colony, 500, warp: 8);
+        session.Orbit();
+
+        var h = session.Snapshot();
+        Assert.Equal(w.Planets.IndexOf(colony), h[Snapshot.OrbitCandidate]);
+        Assert.Equal(1, h[Snapshot.OrbitRequested]);
+
+        TestWorld.Orbit(w, me, colony);
+        colony.Armies = 10;
+        session.BeamUp();
+        h = session.Snapshot();
+        Assert.Equal(-1, h[Snapshot.OrbitCandidate]);
+        Assert.Equal(w.Planets.IndexOf(colony), h[Snapshot.OrbitingPlanet]);
+        Assert.Equal((int)OrbitAction.BeamUp, h[Snapshot.OrbitAction]);
     }
 
     [Fact]

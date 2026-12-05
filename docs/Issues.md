@@ -18,9 +18,9 @@ classes in `tests/PlatoEmpire.Tests`.
 | [ISS-005](#iss-005-shipyards-can-build-one-ship-past-the-fleet-limit) | Shipyards can build one ship past the fleet limit | Bug (minor) | Closed |
 | [ISS-006](#iss-006-the-app-has-no-icon) | The app has no icon | Change request | Closed |
 | [ISS-007](#iss-007-the-window-can-open-larger-than-the-screen-with-its-title-bar-out-of-reach) | The window can open larger than the screen, with its title bar out of reach | Bug | Closed |
-| [ISS-008](#iss-008-the-game-cant-be-played-on-a-phone) | The game can't be played on a phone | Change request | Approved (stage 2 of 4: prototype published) |
-| [ISS-009](#iss-009-phone-controls-can-be-lost-when-the-screen-size-changes) | Phone controls can be lost when the screen size changes | Bug | Fixed (awaiting verification) |
-| [ISS-010](#iss-010-on-the-phone-you-can-only-fire-where-youre-steering) | On the phone, you can only fire where you're steering | Change request | Fixed (awaiting verification) |
+| [ISS-008](#iss-008-the-game-cant-be-played-on-a-phone) | The game can't be played on a phone | Change request | Approved (stage 3 of 4 in progress) |
+| [ISS-009](#iss-009-phone-controls-can-be-lost-when-the-screen-size-changes) | Phone controls can be lost when the screen size changes | Bug | Closed |
+| [ISS-010](#iss-010-on-the-phone-you-can-only-fire-where-youre-steering) | On the phone, you can only fire where you're steering | Change request | Closed |
 
 ---
 
@@ -569,7 +569,8 @@ nothing limits the window to the screen.
 ## ISS-008: The game can't be played on a phone
 
 - **Type:** Change request
-- **Status:** Approved 2026-12-04; in progress. Stage 1 done 2026-12-04; stage 2 published 2026-12-04, waiting for the owner's iPhone try-out.
+- **Status:** Approved 2026-12-04; in progress. Stages 1 and 2 done 2026-12-04 (the owner found the prototype
+  "definitely playable" after ISS-009 and ISS-010); stage 3 started 2026-12-04.
 - **Reported:** 2026-12-04, by the owner: "What would it take to create a version of PlatoEmpire that I can play on
   my phone?" It must be playable on both iPhone (the owner's phone) and Android.
 
@@ -692,7 +693,41 @@ In four stages, each ending with something the owner can check:
   doesn't apply on a phone.
 - **After the owner's first try-out (2026-12-04):** fixed ISS-009 (controls lost after zooming; pinch now zooms the
   map; controls fit smaller screens) and ISS-010 (tap a ship to target it; weapons lead the target), and
-  republished.
+  republished. Both verified by the owner: "It's definitely playable."
+
+**Stage 3 (full game): started 2026-12-04.**
+
+- **Context buttons (done):** above the weapons, shown only when they apply:
+  - **ORBIT** when a planet is within 560 (twice orbit range). If the ship is close and at warp 3 or less, it enters
+    orbit at once, as on Windows; otherwise it heads for the planet at warp 2 and enters orbit on arrival, so there's
+    no need to slow down by hand. Changing warp or steering elsewhere cancels the approach. The button stays lit
+    while heading in.
+  - **BOMB** in orbit of a world that isn't yours; **BEAM UP** in orbit of your own; **BEAM DOWN** in orbit with
+    armies aboard. Each stays lit while under way; tap it again to stop. The game's own messages explain refusals
+    (bays full, too few armies to bomb...).
+  - **CLOAK** for Romulan ships only.
+  - In `GameSession` (`Orbit`, `Bomb`, `BeamUp`, `BeamDown`, `ToggleCloak`, `OrbitCandidate`); snapshot format
+    version 3 adds the orbit operation, the planet ORBIT would go to, whether the ship is heading in, and whether
+    it can cloak. Leaving orbit is the warp slider, as before.
+- **Setup screen (done):** shown when the page opens, after a game ends, and from the pause menu (NEW GAME). Same
+  choices as Windows: empire (with its description and top speed), rival empires 1-3, ships per rival 1-8, allied
+  ships 0-7, conquest share 60/75/90% or off, fleet rule, and difficulty 1-5 (with its description). Defaults stay at
+  one rival and Ensign; the phone remembers the last choices. The choices scroll on small screens and ENGAGE stays in
+  view. `GameSession.Setup` brings any out-of-range choice back into range.
+- **Pause menu (done):** pausing (or switching apps) shows RESUME and NEW GAME in the middle of the screen, in place
+  of the "PAUSED" text.
+- **New tests** (`GameSessionTests`, 10): ORBIT appears only near a planet; enters at once when close and slow; heads
+  in, slows and arrives from further out at speed; warp or steering cancels the approach; no planet near explains
+  why; BOMB/BEAM start and stop orbit operations; only ships with a cloaking device cloak; the snapshot reports the
+  orbit buttons' state; setup choices become the game settings; out-of-range choices are brought back. All 296
+  tests pass.
+- **Checked** in the built-in browser: ORBIT took the ship into orbit of Earth, BEAM UP appeared and loaded 6
+  armies; a Romulan game against 2 rivals at Lieutenant started from the setup screen with CLOAK shown and working;
+  the pause menu works; `empireLayoutCheck()` (now also with the context buttons at their fullest) finds no problems
+  at all eight phone sizes.
+- **Still to do in stage 3:** pop-up galaxy map, scoreboard and message log; help written for touch (the game's own
+  texts still say "(Press H for help.)" and "Can cloak (C)"); resuming a game after the page is closed; home-screen
+  install with the ship icon, and offline play.
 
 ### Open questions
 
@@ -706,7 +741,7 @@ In four stages, each ending with something the owner can check:
 ## ISS-009: Phone controls can be lost when the screen size changes
 
 - **Type:** Bug
-- **Status:** Fixed (awaiting verification). Approved 2026-12-04 ("fix both and republish"); fixed and republished
+- **Status:** Closed 2026-12-04, verified by the owner on the iPhone ("It's definitely playable"). Approved and fixed
   2026-12-04.
 - **Reported:** 2026-12-04 by the owner, trying the ISS-008 prototype on an iPhone: "I changed the screen size and lost
   access to controls."
@@ -813,8 +848,8 @@ iPhone's own double-tap and pinch gestures, which need the owner's try-out.
 ## ISS-010: On the phone, you can only fire where you're steering
 
 - **Type:** Change request
-- **Status:** Fixed (awaiting verification). Approved 2026-12-04 ("fix both and republish"); implemented and
-  republished 2026-12-04.
+- **Status:** Closed 2026-12-04, verified by the owner on the iPhone ("It's definitely playable"). Approved and
+  implemented 2026-12-04.
 - **Reported:** 2026-12-04 by the owner, trying the ISS-008 prototype: "I feel like I'm at a disadvantage because I
   have to shoot in the direction I'm traveling."
 - **Related:** ISS-008 (phone version), stage 2.

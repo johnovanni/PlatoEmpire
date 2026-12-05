@@ -5,6 +5,7 @@ using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using PlatoEmpire.Game;
+using PlatoEmpire.Play;
 using Vector = PlatoEmpire.Game.Vector;   // galaxy coordinates (not WPF's System.Windows.Vector)
 using PlatoEmpire.UI;
 
@@ -17,8 +18,12 @@ public partial class MainWindow : Window
     internal const string Help =
         "CONTROLS\n" +
         "  Left click ............ set course toward the point (engages warp 4 if stopped)\n" +
-        "  Right click / SPACE / T fire photon torpedo toward the mouse\n" +
-        "  Shift+click / P ....... fire phasers toward the mouse\n" +
+        "  Left click on an enemy  target it (click it again to stop targeting)\n" +
+        "  Right click ........... fire photon torpedo at the target, aimed where it will be;\n" +
+        "                          with no target, toward the mouse\n" +
+        "  SPACE / T ............. fire photon torpedo straight ahead\n" +
+        "  P ..................... fire phasers at the target; with no target, toward the mouse\n" +
+        "  Shift+click ........... fire phasers toward the mouse (even with a target)\n" +
         "  0 - 9 (or keypad) ..... set warp speed        Up/Down  warp +1 / -1\n" +
         "  Left/Right ............ turn course 15 degrees\n" +
         "  S shields   O orbit planet   B bomb   U beam armies up   D beam armies down\n" +
@@ -57,6 +62,7 @@ public partial class MainWindow : Window
     readonly ObservableCollection<MessageVm> messages = [];
     readonly List<RadioButton> liveDiffButtons = [];
     GameWorld? world;
+    Targeting? targeting;   // the player's target, shared rules with the phone (ISS-013)
     TimeSpan lastRenderTime;
     double accumulator;
     bool paused;
@@ -71,7 +77,8 @@ public partial class MainWindow : Window
         BuildLiveDifficulty();
 
         Tactical.MouseLeftButtonDown += Tactical_MouseLeftButtonDown;
-        Tactical.MouseRightButtonDown += (_, e) => { FireTorpAtMouse(); Tactical.Focus(); e.Handled = true; };
+        // Right click: a torpedo at the target, aimed where it will be; with no target, toward the mouse (ISS-013).
+        Tactical.MouseRightButtonDown += (_, e) => { targeting?.FireTorpedo(MouseAim()); Tactical.Focus(); e.Handled = true; };
         Tactical.MouseMove += (_, e) => Tactical.MouseScreen = e.GetPosition(Tactical);
         Tactical.MouseLeave += (_, _) => Tactical.MouseScreen = null;
         Tactical.MouseWheel += (_, e) => Zoom(e.Delta > 0 ? 0.85 : 1 / 0.85);
@@ -189,6 +196,7 @@ public partial class MainWindow : Window
         }
 
         world = new GameWorld(setup.Clone());
+        targeting = new Targeting(world);
         messages.Clear();
         foreach (var m in world.Messages) AddMessage(m);
         world.MessageAdded += AddMessage;
@@ -241,6 +249,7 @@ public partial class MainWindow : Window
         }
 
         Tactical.Paused = paused;
+        Tactical.Target = targeting?.Target;
         Tactical.InvalidateVisual();
         GalaxyMap.ViewRect = Tactical.VisibleWorldRect;
         GalaxyMap.InvalidateVisual();
@@ -284,7 +293,8 @@ public partial class MainWindow : Window
         ShieldText.Text = me.ShieldsUp ? "UP" : "DOWN";
 
         ShipLine2.Text = $"ARMIES {me.Armies}/{st.ArmyCapacity}   TORPS {st.MaxTorps - me.ActiveTorps}/{st.MaxTorps}   PHASER {(me.PhaserCooldown == 0 ? "READY" : "....")}\n" +
-                         $"KILLS {me.Kills}   CAPTURES {me.Captures}   LOSSES {me.Deaths}";
+                         $"KILLS {me.Kills}   CAPTURES {me.Captures}   LOSSES {me.Deaths}\n" +
+                         (targeting?.Target is { } target ? $"TARGET {target.Label.ToUpperInvariant()}" : "NO TARGET - CLICK AN ENEMY SHIP");
 
         string status;
         if (!me.Alive)
@@ -357,12 +367,18 @@ public partial class MainWindow : Window
         Tactical.Focus();
         e.Handled = true;
         if (world?.Player is not { Alive: true } me) return;
-        var target = Tactical.ScreenToWorld(e.GetPosition(Tactical));
+        var screen = e.GetPosition(Tactical);
+        var point = Tactical.ScreenToWorld(screen);
         if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
-            world.FirePhaser(me, Geo.AngleOf(target - me.Pos));
-        else
-            SteerToward(me, target);
+            world.FirePhaser(me, Geo.AngleOf(point - me.Pos));
+        else if (!targeting!.Select(point, ClickReach(screen, point)))   // on an enemy ship: (un)target it
+            SteerToward(me, point);                                       // anywhere else: steer there
     }
+
+    /// <summary>How close (galaxy units) a click must be to a ship to target it: about 30 pixels, as on the phone,
+    /// and never less than a torpedo's hit radius and a half.</summary>
+    double ClickReach(Point screen, Vector point) =>
+        Math.Max((Tactical.ScreenToWorld(new Point(screen.X + 30, screen.Y)) - point).Length, GameWorld.TorpedoHitRadius * 1.5);
 
     void SteerToward(Ship me, Vector target)
     {
@@ -376,14 +392,9 @@ public partial class MainWindow : Window
         return Geo.AngleOf(Tactical.ScreenToWorld(m) - me.Pos);
     }
 
-    void FireTorpAtMouse()
+    void FireTorpAhead()
     {
-        if (world != null && MouseAim() is { } aim) world.FireTorpedo(world.Player, aim);
-    }
-
-    void FirePhaserAtMouse()
-    {
-        if (world != null && MouseAim() is { } aim) world.FirePhaser(world.Player, aim);
+        if (world?.Player is { Alive: true } me) world.FireTorpedo(me, me.Heading);
     }
 
     void Zoom(double factor) => Tactical.ViewRadius = Math.Clamp(Tactical.ViewRadius * factor, 600, 4000);
@@ -452,10 +463,10 @@ public partial class MainWindow : Window
                 break;
             case Key.Space:
             case Key.T:
-                FireTorpAtMouse();
+                FireTorpAhead();   // always straight ahead, target or not (ISS-013)
                 break;
             case Key.P:
-                FirePhaserAtMouse();
+                targeting?.FirePhaser(MouseAim());
                 break;
             case Key.S:
                 world.SetShields(me, !me.ShieldsUp);

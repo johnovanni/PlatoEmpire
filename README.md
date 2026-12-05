@@ -24,7 +24,8 @@ This was built from general knowledge, not from documentation of the original. [
 Five levels (Cadet → Admiral) that you can change at any time with `[` / `]` or the side panel. Difficulty changes how enemy bots play, never how hard their weapons hit: reaction time, aim, target leading, rate of fire, phaser and shield use, torpedo dodging, how fully they follow their race's play style, and tactics. Commanders and Admirals gang up on damaged ships, troop carriers and any empire close to winning by conquest; Admirals also coordinate invasions, one ship bombing while another brings the armies. Allied bots always fly at Lieutenant level. In one-on-one tests against your side at Lieutenant, rivals win 0 of 16 games at Cadet, 6 at Lieutenant and 13 at Admiral.
 
 ## Controls
-Press **H** in game. Briefly: left-click = course, right-click/Space = torpedo, Shift-click/P = phasers,
+Press **H** in game. Briefly: left-click = course (on an enemy ship: target it), right-click = torpedo and P = phasers
+(at the target, torpedoes leading it; otherwise toward the mouse), Space/T = torpedo straight ahead, Shift-click = phasers toward the mouse,
 0–9 = warp, S shields, O orbit, B bomb, U/D beam armies up/down, C cloak, Enter = typed PLATO-style commands (`w 6 90`, `t 45`, ...).
 
 ## Testing
@@ -33,4 +34,5 @@ Press **H** in game. Briefly: left-click = course, right-click/Space = torpedo, 
 - `PlatoEmpire.exe --compare report.txt` plays 90 bot-only games, 30 under each fleet rule, then compares how often and how fast games finish.
 - `PlatoEmpire.exe --races report.txt` plays 40 equal-skill bot games and reports how each race fares.
 - `PlatoEmpire.exe --difficulty report.txt` plays one-on-one games against each difficulty level and reports how often each wins.
+- `PlatoEmpire.exe --aim report.txt` measures torpedo hit rates: target lock, aiming by hand, and each difficulty level's gunnery.
 - `PlatoEmpire.exe --snapshot <folder>` renders the tactical and galaxy views to PNG files.

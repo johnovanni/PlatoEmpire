@@ -188,6 +188,116 @@ public static class SelfTest
         return sb.ToString();
     }
 
+    /// <summary>
+    /// Torpedo accuracy by way of aiming (ISS-013 balance check): target lock (aimed where the target will be, no
+    /// error), aiming by hand straight at the ship (no lead, no error), and each difficulty level's own bot gunnery
+    /// (its lead and aim error). The shooter is the player's ship, flying a slow circle and firing every 2/3 second
+    /// when in torpedo range; the target is one enemy bot at each difficulty level, flying and dodging under its own
+    /// brain. Neither ship can be destroyed, and the bot is brought back to 700 units if it wanders beyond 1200, so
+    /// every run is a long, even duel in deep space. A hit is a torpedo that ends on a ship before its time runs out.
+    /// </summary>
+    public static string AimCheck(int seedsPerCell = 8, int seconds = 120)
+    {
+        var methods = new List<(string name, Func<Ship, Ship, Random, double> aim)>
+        {
+            ("target lock (lead, no error)", (me, t, _) => Geo.LeadAngle(me.Pos, t.Pos, t.Velocity, me.Stats.TorpSpeed)),
+            ("by hand at the ship (no lead)", (me, t, _) => Geo.AngleOf(t.Pos - me.Pos)),
+        };
+        foreach (var p in DifficultyProfile.Levels)
+            methods.Add(($"{p.Level} {p.Name} bot aim", (me, t, rng) =>
+                (p.LeadTargets ? Geo.LeadAngle(me.Pos, t.Pos, t.Velocity, me.Stats.TorpSpeed) : Geo.AngleOf(t.Pos - me.Pos))
+                + Geo.Gaussian(rng) * p.AimErrorDeg));
+
+        var sb = new StringBuilder();
+        sb.AppendLine($"Torpedo hit rate by way of aiming, against one enemy bot at each difficulty level " +
+                      $"({seedsPerCell} duels of {seconds}s per cell; bots dodge from Commander up).");
+        sb.AppendLine();
+        sb.Append($"{"aim",-32}");
+        foreach (var p in DifficultyProfile.Levels) sb.Append($"{p.Name,12}");
+        sb.AppendLine($"{"all",8}");
+
+        foreach (var (name, aim) in methods)
+        {
+            sb.Append($"{name,-32}");
+            int allShots = 0, allHits = 0;
+            foreach (var level in DifficultyProfile.Levels)
+            {
+                int shots = 0, hits = 0;
+                for (int seed = 0; seed < seedsPerCell; seed++)
+                {
+                    var (s, h) = AimDuel(level.Level, seed, seconds, aim);
+                    shots += s;
+                    hits += h;
+                }
+                allShots += shots;
+                allHits += hits;
+                sb.Append($"{100.0 * hits / Math.Max(1, shots),11:0}%");
+            }
+            sb.AppendLine($"{100.0 * allHits / Math.Max(1, allShots),7:0}%");
+        }
+        return sb.ToString();
+    }
+
+    static (int shots, int hits) AimDuel(int level, int seed, int seconds, Func<Ship, Ship, Random, double> aim)
+    {
+        var w = new GameWorld(new GameSettings
+        {
+            Seed = 7000 + seed, PlayerTeam = RaceStats.Empires[seed % 4], Opponents = 1, ShipsPerEmpire = 1,
+            AlliedBots = 0, Difficulty = level, FleetRule = FleetRule.Fixed,
+        });
+        var me = w.Player;
+        var enemy = w.Ships.First(s => s.Team != w.PlayerTeam);
+        var rng = new Random(seed);
+
+        // Deep space: the point furthest from every planet, so planets never join in.
+        Vector space = default;
+        double best = -1;
+        for (double x = 1000; x <= 9000; x += 250)
+        for (double y = 1000; y <= 9000; y += 250)
+        {
+            var p = new Vector(x, y);
+            double d = w.Planets.Min(pl => (pl.Pos - p).Length);
+            if (d > best) { best = d; space = p; }
+        }
+        me.Pos = space;
+        me.Orbiting = null;
+        me.Heading = me.DesiredHeading = 0;
+        me.Warp = me.DesiredWarp = 3;
+        enemy.Pos = space + new Vector(700, 0);
+        enemy.Orbiting = null;
+
+        int shots = 0, hits = 0;
+        var mine = new Dictionary<Torpedo, int>();   // the player's torpedoes in flight, with their remaining life
+        double torpRange = me.Stats.TorpSpeed * me.Stats.TorpLife * 0.8;
+        for (int tick = 0; tick < seconds * GameWorld.TicksPerSecond; tick++)
+        {
+            me.Hull = enemy.Hull = 0;                 // nobody is destroyed: the duel runs its full length
+            me.Energy = me.Stats.MaxEnergy;
+            me.DesiredHeading = Geo.Norm(me.DesiredHeading + 0.5);   // a slow circle
+            if ((enemy.Pos - me.Pos).Length > 1200)
+            {
+                enemy.Pos = me.Pos + Geo.Dir(rng.NextDouble() * 360) * 700;
+                enemy.Orbiting = null;
+            }
+
+            double dist = (enemy.Pos - me.Pos).Length;
+            if (tick % 20 == 0 && enemy.Alive && dist < torpRange && w.CanSee(me, enemy) && w.FireTorpedo(me, aim(me, enemy, rng)))
+                shots++;
+            foreach (var t in w.Torpedoes)
+                if (t.Owner == me && !mine.ContainsKey(t)) mine[t] = t.Life;
+
+            w.Step();
+
+            foreach (var t in mine.Keys.ToList())
+            {
+                if (w.Torpedoes.Contains(t)) { mine[t] = t.Life; continue; }
+                if (mine[t] > 1) hits++;   // gone before its time ran out: it hit a ship
+                mine.Remove(t);
+            }
+        }
+        return (shots, hits);
+    }
+
     /// <summary>Renders the tactical and galaxy views of a mid-game world to PNG files (visual smoke test).</summary>
     public static void Snapshot(string folder)
     {
@@ -224,7 +334,10 @@ public static class SelfTest
 
         foreach (var (radius, name) in new[] { (600.0, "tactical-zoomed-in.png"), (4000.0, "tactical-zoomed-out.png") })
             Save(new UI.TacticalView { World = world, ViewRadius = radius }, 1000, 700, name);
-        var tactical = new UI.TacticalView { World = world };
+        // The nearest visible enemy as the player's target, to show the target brackets (ISS-013).
+        var target = world.Ships.Where(s => s.Alive && s.Team != world.PlayerTeam && world.CanSee(world.Player, s))
+            .MinBy(s => (s.Pos - world.Player.Pos).Length);
+        var tactical = new UI.TacticalView { World = world, Target = target };
         Save(tactical, 1000, 700, "tactical.png");
         Save(new UI.GalaxyMapView { World = world, ViewRect = tactical.VisibleWorldRect }, 320, 320, "galaxy.png");
     }

@@ -37,6 +37,13 @@ public partial class App : Application
             Shutdown();
             return;
         }
+        // PlatoEmpire.exe --aim [report.txt]  torpedo hit rates: target lock vs aiming by hand vs each bot level.
+        if (e.Args.Length > 0 && e.Args[0] == "--aim")
+        {
+            File.WriteAllText(e.Args.Length > 1 ? e.Args[1] : "aim.txt", SelfTest.AimCheck());
+            Shutdown();
+            return;
+        }
         if (e.Args.Length > 1 && e.Args[0] == "--snapshot")
         {
             SelfTest.Snapshot(e.Args[1]);

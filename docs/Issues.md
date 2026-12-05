@@ -21,8 +21,9 @@ classes in `tests/PlatoEmpire.Tests`.
 | [ISS-008](#iss-008-the-game-cant-be-played-on-a-phone) | The game can't be played on a phone | Change request | Approved (stage 3 of 4 in progress) |
 | [ISS-009](#iss-009-phone-controls-can-be-lost-when-the-screen-size-changes) | Phone controls can be lost when the screen size changes | Bug | Closed |
 | [ISS-010](#iss-010-on-the-phone-you-can-only-fire-where-youre-steering) | On the phone, you can only fire where you're steering | Change request | Closed |
-| [ISS-011](#iss-011-on-the-phone-a-new-game-opens-on-the-last-games-winlose-screen) | On the phone, a new game opens on the last game's Win/Lose screen | Bug | Fixed (awaiting verification) |
-| [ISS-012](#iss-012-on-windows-orbiting-at-speed-just-says-too-fast) | On Windows, orbiting at speed just says "too fast" | Change request | Fixed (awaiting verification) |
+| [ISS-011](#iss-011-on-the-phone-a-new-game-opens-on-the-last-games-winlose-screen) | On the phone, a new game opens on the last game's Win/Lose screen | Bug | Closed |
+| [ISS-012](#iss-012-on-windows-orbiting-at-speed-just-says-too-fast) | On Windows, orbiting at speed just says "too fast" | Change request | Closed |
+| [ISS-013](#iss-013-on-windows-you-cant-click-a-ship-to-target-it-as-on-the-phone) | On Windows, you can't click a ship to target it as on the phone | Change request | Fixed (awaiting verification) |
 
 ---
 
@@ -932,7 +933,7 @@ Implemented 2026-12-04:
 ## ISS-011: On the phone, a new game opens on the last game's Win/Lose screen
 
 - **Type:** Bug
-- **Status:** Fixed (awaiting verification). Approved and fixed 2026-12-05.
+- **Status:** Closed 2026-12-05, verified by the owner ("Both fixed."). Approved and fixed 2026-12-05.
 - **Reported:** 2026-12-05 by the owner, playing stage 3 part 1 of ISS-008 on the iPhone: "when a game finishes and you
   try to start a new game, you get the same Win/Lose screen immediately. If you start again after that, it plays
   normally."
@@ -1012,8 +1013,8 @@ Fixed 2026-12-05:
 ## ISS-012: On Windows, orbiting at speed just says "too fast"
 
 - **Type:** Change request
-- **Status:** Fixed (awaiting verification). Approved 2026-12-05 ("Log it, then make the change. We'll push both
-  fixes at the same time."); implemented 2026-12-05.
+- **Status:** Closed 2026-12-05, verified by the owner ("Both fixed."). Approved and implemented 2026-12-05. The
+  Windows part reaches players with the next Windows release.
 - **Reported:** 2026-12-05 by the owner, after playing the phone version: "I notice that the player can orbit
   regardless of the speed their travelling. This is probably a pretty good idea for the phone version because speed
   can be a bit hard to control. I wonder if it should be added to the PC version."
@@ -1085,4 +1086,144 @@ Implemented 2026-12-05:
   rival empires and allies). The existing phone orbit tests in `GameSessionTests` pass unchanged. All 304 tests pass.
 - **Bots unchanged:** the seeded `--races` (6.4 / 6.3 / 6.6 / 4.8 worlds) and `--difficulty` (rival wins 0, 2, 6, 11,
   13 of 16) runs reproduce the earlier results exactly.
+
+---
+
+## ISS-013: On Windows, you can't click a ship to target it as on the phone
+
+- **Type:** Change request
+- **Status:** Fixed (awaiting verification). Approved 2026-12-05 as proposed ("approve ISS-013 and make the change.
+  after the change, check game balance."); implemented 2026-12-05.
+- **Reported:** 2026-12-05 by the owner: "Allow the same rules for navigating and targeting enemy ships for the player in
+  the app as in the web app version."
+- **Related:** ISS-010 (targeting on the phone), ISS-012 (orbit assist shared by both versions).
+
+### Problem
+
+The two versions handle navigating and targeting differently:
+
+| | Phone (ISS-010) | Windows today |
+|---|---|---|
+| Tap / left click on an enemy ship | Targets it (again: stops targeting); doesn't steer | Steers toward it |
+| Tap / left click elsewhere | Steers there (warp 4 if stopped); keeps the target | Same, but there's no target |
+| Torpedo | At the target, **leading it**; straight ahead with no target | Toward the mouse pointer (SPACE, T, right click); the player leads by hand |
+| Phaser | At the target; straight ahead with no target | Toward the mouse pointer (P, Shift+click) |
+| Target shown | White corner brackets; "TARGET K1" in the status panel | — |
+| Target dropped | When destroyed, or no longer visible (cloaked out of detection range) | — |
+
+### Cause
+
+The targeting rules were written for the phone only, in `GameSession` (`src/PlatoEmpire.Core/Play`), which the
+Windows game doesn't use. The Windows game calls the game rules directly from `MainWindow.xaml.cs`.
+
+### Affected
+
+- `src/PlatoEmpire.Core/Play`: the targeting rules move out of `GameSession` into a small shared class used by both
+  versions.
+- `src/PlatoEmpire/MainWindow.xaml.cs`: mouse and key handling, typed commands (unchanged), the status panel, help
+  text.
+- `src/PlatoEmpire/UI/TacticalView.cs`: the target brackets.
+- `docs/original-vs-recreation.md`: targeting is an addition (PLATO had no mouse).
+- Not affected: bots and the game rules (seeded results unchanged).
+
+### Tests
+
+- **No test fails.** The phone's targeting is tested through `GameSessionTests`; nothing tests targeting in the
+  Windows game, since it doesn't exist there.
+
+### Proposed fix
+
+1. **Shared targeting** (`src/PlatoEmpire.Core/Play/Targeting.cs`): the phone's rules, moved out of `GameSession`
+   unchanged, so both versions use one copy: click or tap an enemy ship (within about 30 screen pixels) to target
+   it, again to stop; anywhere else steers and keeps the target; torpedoes lead the target, phasers aim straight at
+   it; the target is dropped when destroyed or out of sight; allies can't be targeted.
+2. **Windows controls** (recommended):
+   - **Left click** on an enemy ship targets it (or stops targeting); elsewhere it steers, as now.
+   - **SPACE / T** fire a torpedo, and **P** fires phasers, **at the target** if there is one (torpedoes leading
+     it), otherwise **toward the mouse pointer, as now**. Keeping the mouse aim when there's no target is the one
+     difference from the phone, where "no target" means straight ahead; on a computer the pointer is a better aim
+     than straight ahead, and it keeps today's way of playing.
+   - **Right click** (torpedo) and **Shift+click** (phaser) **always fire toward the mouse pointer**, so aiming by
+     hand stays available, for example at a second ship or ahead of a dodging one.
+   - Typed commands (`t 45`, `p 90`) are unchanged.
+3. **Display:** the same white corner brackets on the targeted ship, and "TARGET K1" (or "NO TARGET") in the side
+   panel. Help text updated.
+4. **Balance note:** Windows players who use a target become more accurate with torpedoes than before, since the
+   lead is automatic, as accepted for the phone ("Their onboard computers would do that anyway"). Torpedoes still
+   miss ships that turn or change speed.
+
+### Acceptance
+
+- On Windows, clicking an enemy ship targets it, and SPACE/T/P fire at it, torpedoes leading it.
+- Aiming at the mouse pointer still works (with no target, and always with right click and Shift+click).
+- The phone behaves exactly as before; both versions use the same targeting code.
+- Tests: the existing phone targeting tests pass against the shared code; new tests for the Windows fallback rule
+  (no target: fire toward the given point).
+
+### Resolution
+
+Implemented 2026-12-05, as proposed:
+
+- **Shared rules** (`src/PlatoEmpire.Core/Play/Targeting.cs`): `Select(point, reach)` targets or un-targets the
+  nearest visible enemy ship within reach; `FireTorpedo(noTargetAngle)` leads the target, `FirePhaser(noTargetAngle)`
+  aims straight at it; with no target they fire at the given angle, or not at all if it's null. `GameSession` (phone)
+  now uses this class instead of its own copy, passing the ship's heading; its tests pass unchanged.
+- **Windows** (`MainWindow.xaml.cs`): left click on an enemy ship (within 30 pixels, never less than 42 galaxy units)
+  targets it or stops targeting it; elsewhere it steers. As first built, SPACE/T and P fired at the target (otherwise
+  toward the mouse pointer) and right click and Shift+click always fired toward the pointer; see the owner's revision
+  below for the torpedo controls now. The
+  side panel shows "TARGET K3 ..." or "NO TARGET - CLICK AN ENEMY SHIP"; the map (`TacticalView.Target`) draws white
+  corner brackets, as on the phone. Help text updated (the help panel already scrolls on short windows).
+- **Docs:** `original-vs-recreation.md` lists target lock among the additions.
+- **New tests** (`TargetingTests`, 6): with no target, weapons fire at the given angle; with no angle, nothing is
+  fired; with a target the angle is ignored and torpedoes lead it; phasers fire straight at the target; selecting
+  empty space keeps the target and doesn't steer; the Windows help explains targeting. All 310 tests pass.
+- **Checked visually:** `--snapshot` (which now gives the main map a target) shows the brackets around the targeted
+  ship.
+
+### Balance check (2026-12-05)
+
+A new self-test, `PlatoEmpire.exe --aim [report.txt]`, measures torpedo hit rates by way of aiming: the player's ship
+fires every 2/3 second at one enemy bot that flies and dodges under its own brain, in deep space; neither ship can be
+destroyed, so each duel runs its full 2 minutes; 8 duels per cell, races rotated.
+
+| Aim | vs Cadet | Ensign | Lieutenant | Commander | Admiral | All |
+|---|---|---|---|---|---|---|
+| **Target lock** (lead, no error) | 55% | 47% | 42% | 40% | 40% | **45%** |
+| By hand, straight at the ship (no lead) | 11% | 9% | 8% | 8% | 9% | 9% |
+| Cadet bot gunnery | 18% | 18% | 14% | 14% | 14% | 16% |
+| Ensign bot gunnery | 19% | 14% | 14% | 15% | 15% | 15% |
+| Lieutenant bot gunnery | 34% | 22% | 22% | 23% | 22% | 25% |
+| Commander bot gunnery | 45% | 33% | 30% | 31% | 29% | 34% |
+| Admiral bot gunnery | 56% | 44% | 37% | 37% | 38% | 42% |
+
+Findings:
+
+- **Target lock shoots about as well as an Admiral bot** (45% against 42% overall): it has the same lead and none of
+  the Admiral's 2 degrees of aim error.
+- **It still misses more than half the time**, and more against Commanders and Admirals, who dodge (40%). Torpedoes
+  are slow enough that turning and changing speed beat them, as the owner wanted.
+- **Aiming straight at a ship by hand hits only 9%**, less than even Cadet bots, because a moving ship has left by the
+  time the torpedo arrives. Before this change that was the easy way to aim on Windows; a player who learned to lead by
+  hand could do better, but rarely as well as the lock.
+- **Bots are unchanged:** the seeded `--races` (6.4 / 6.3 / 6.6 / 4.8 worlds) and `--difficulty` (rival wins 0, 2, 6,
+  11, 13 of 16) runs reproduce the earlier results exactly.
+- **What it means for play:** a player using the lock out-shoots bots at Lieutenant and below by a wide margin (about
+  1.8 times the hits of Lieutenant bots, 3 times those of Ensign bots), and matches Admirals. Difficulty still comes
+  from what the higher levels add besides gunnery: dodging, ganging up, coordinated invasions. **If games feel too easy,**
+  the lock could be given a small aim error (for example the Commander's 5 degrees), which this check can measure.
+
+### Owner's revision (2026-12-05)
+
+Trying the Windows build, the owner reported "Torpedos do not fire to lock, even when target lock is on." Checked first
+on the phone version in the built-in browser: with a target locked, two torpedoes went 23-26 degrees away from the
+line to the target ship, toward where it was heading (the lead), not straight ahead; so the lock works there, but the
+lead is easy to mistake for a miss-aim. On Windows the cause was the controls as built: **right click always fired
+toward the mouse pointer**, even with a target. The owner chose: "I would prefer that right click fires toward the
+target and Space and T straight ahead."
+
+- **Right click:** a torpedo at the target, aimed where it will be; with no target, toward the mouse pointer.
+- **SPACE / T:** a torpedo straight ahead, always.
+- **Unchanged:** P fires phasers at the target (toward the pointer with no target); Shift+click fires phasers toward
+  the pointer; left click targets or steers. Help text and README updated; the help test checks the new lines.
 

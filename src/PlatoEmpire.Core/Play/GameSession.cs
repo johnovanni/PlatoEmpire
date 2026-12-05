@@ -20,6 +20,7 @@ public sealed class GameSession
     public GameSession(GameSettings settings)
     {
         World = new GameWorld(settings);
+        targeting = new Targeting(World);
         newMessages = [.. World.Messages];   // the welcome messages, posted while the world was being built
         World.MessageAdded += newMessages.Add;
         PlanetNames = [.. World.Planets.Select(p => p.Name)];
@@ -88,19 +89,12 @@ public sealed class GameSession
 
     public bool FirePhaserAt(double x, double y) => Me.Alive && World.FirePhaser(Me, AngleTo(x, y));
 
-    // ------------------------------------------------------------------ targeting (ISS-010)
+    // ------------------------------------------------------------------ targeting (ISS-010, shared by ISS-013)
 
-    Ship? target;
+    readonly Targeting targeting;
 
     /// <summary>The enemy ship the weapons fire at, while it's alive and visible; otherwise none.</summary>
-    public Ship? Target
-    {
-        get
-        {
-            if (target is { } t && !(t.Alive && t.Team != Me.Team && World.CanSee(Me, t))) target = null;
-            return target;
-        }
-    }
+    public Ship? Target => targeting.Target;
 
     /// <summary>
     /// A tap on the map at a galaxy point. Tapping a visible enemy ship (within <paramref name="tolerance"/> galaxy
@@ -109,35 +103,16 @@ public sealed class GameSession
     /// </summary>
     public bool Tap(double x, double y, double tolerance)
     {
-        var point = new Vector(x, y);
-        var hit = World.Ships
-            .Where(s => s.Alive && s.Team != Me.Team && World.CanSee(Me, s) && (s.Pos - point).Length <= tolerance)
-            .MinBy(s => (s.Pos - point).Length);
-        if (hit != null)
-        {
-            target = hit == Target ? null : hit;
-            return true;
-        }
+        if (targeting.Select(new Vector(x, y), tolerance)) return true;
         SteerToward(x, y);
         return false;
     }
 
-    /// <summary>Fires a torpedo at the target, aimed where it will be (as a ship's computer would), or straight
-    /// ahead if there's no target. Torpedoes still miss ships that turn or change speed while they fly.</summary>
-    public bool FireTorpedo()
-    {
-        if (!Me.Alive) return false;
-        double angle = Target is { } t ? Geo.LeadAngle(Me.Pos, t.Pos, t.Velocity, Me.Stats.TorpSpeed) : Me.Heading;
-        return World.FireTorpedo(Me, angle);
-    }
+    /// <summary>Fires a torpedo at the target, aimed where it will be, or straight ahead if there's no target.</summary>
+    public bool FireTorpedo() => targeting.FireTorpedo(Me.Heading);
 
-    /// <summary>Fires phasers at the target (they hit instantly, so no leading), or straight ahead if there's none.</summary>
-    public bool FirePhaser()
-    {
-        if (!Me.Alive) return false;
-        double angle = Target is { } t ? Geo.AngleOf(t.Pos - Me.Pos) : Me.Heading;
-        return World.FirePhaser(Me, angle);
-    }
+    /// <summary>Fires phasers at the target, or straight ahead if there's none.</summary>
+    public bool FirePhaser() => targeting.FirePhaser(Me.Heading);
 
     public void SetWarp(double warp) => World.SetWarp(Me, warp);   // also cancels heading in to orbit
 

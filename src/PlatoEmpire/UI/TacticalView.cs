@@ -15,6 +15,7 @@ public sealed class TacticalView : FrameworkElement
     static readonly Pen CoursePen = Palette.FrozenPen(Palette.PlasmaDim, 1, DashStyles.Dot);
     static readonly Pen ReticlePen = Palette.FrozenPen(Palette.PlasmaBrush, 1);
     static readonly Pen OrbitPen = Palette.FrozenPen(Palette.PlasmaFaint, 1, DashStyles.Dot);
+    static readonly Pen TargetPen = Palette.FrozenPen(Brushes.White, 2);
 
     readonly List<Vector> stars = [];
     Vector center = new(GameWorld.GalaxySize / 2, GameWorld.GalaxySize / 2);
@@ -24,6 +25,8 @@ public sealed class TacticalView : FrameworkElement
     public double ViewRadius { get; set; } = 1400;
     public Point? MouseScreen { get; set; }
     public bool Paused { get; set; }
+    /// <summary>The player's target, marked with white corner brackets as on the phone (ISS-013).</summary>
+    public Ship? Target { get; set; }
 
     public TacticalView()
     {
@@ -129,6 +132,18 @@ public sealed class TacticalView : FrameworkElement
         {
             var sp = WorldToScreen(me.Pos);
             dc.DrawLine(CoursePen, sp, Offset(sp, Geo.Dir(me.DesiredHeading) * 70));
+        }
+
+        if (Target is { } target)
+        {
+            var c = WorldToScreen(target.Pos);
+            double r = ShipPixelRadius(scale) * 1.6 + 6, arm = r * 0.45;
+            foreach (var (sx, sy) in new[] { (-1, -1), (1, -1), (1, 1), (-1, 1) })
+            {
+                var corner = new Point(c.X + sx * r, c.Y + sy * r);
+                dc.DrawLine(TargetPen, corner, new Point(corner.X - sx * arm, corner.Y));
+                dc.DrawLine(TargetPen, corner, new Point(corner.X, corner.Y - sy * arm));
+            }
         }
 
         if (MouseScreen is { } m)

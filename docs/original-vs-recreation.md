@@ -104,6 +104,8 @@ Status key: ✅ matches the original · ⚠️ partly matches · ❌ differs fro
 - **Conquest share** win condition (60/75/90% held for 30 seconds), as an alternative to taking every planet.
 - **Grow & shrink fleets** (optional): fleet size follows the worlds an empire holds.
 - **Mouse control**, a galaxy map you can click, and zoom.
+- **Target lock** (ISS-010, ISS-013): click (or tap) an enemy ship to target it; torpedoes then aim where it will be
+  and phasers straight at it. PLATO players aimed every shot by typing a direction.
 - **Orbit assist** (ISS-012): ordering orbit near a planet (O, or ORBIT on the phone) while too fast or not yet
   close enough turns the ship toward the planet, slows it to warp 2 and enters orbit on arrival. Orbit itself still
   needs warp 3 or less within 280 units; only the slowing down is automatic.

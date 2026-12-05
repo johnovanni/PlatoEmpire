@@ -23,7 +23,7 @@ classes in `tests/PlatoEmpire.Tests`.
 | [ISS-010](#iss-010-on-the-phone-you-can-only-fire-where-youre-steering) | On the phone, you can only fire where you're steering | Change request | Closed |
 | [ISS-011](#iss-011-on-the-phone-a-new-game-opens-on-the-last-games-winlose-screen) | On the phone, a new game opens on the last game's Win/Lose screen | Bug | Closed |
 | [ISS-012](#iss-012-on-windows-orbiting-at-speed-just-says-too-fast) | On Windows, orbiting at speed just says "too fast" | Change request | Closed |
-| [ISS-013](#iss-013-on-windows-you-cant-click-a-ship-to-target-it-as-on-the-phone) | On Windows, you can't click a ship to target it as on the phone | Change request | Fixed (awaiting verification) |
+| [ISS-013](#iss-013-on-windows-you-cant-click-a-ship-to-target-it-as-on-the-phone) | On Windows, you can't click a ship to target it as on the phone | Change request | Closed |
 
 ---
 
@@ -1014,7 +1014,7 @@ Fixed 2026-12-05:
 
 - **Type:** Change request
 - **Status:** Closed 2026-12-05, verified by the owner ("Both fixed."). Approved and implemented 2026-12-05. The
-  Windows part reaches players with the next Windows release.
+  Windows part was released in v1.3.0.
 - **Reported:** 2026-12-05 by the owner, after playing the phone version: "I notice that the player can orbit
   regardless of the speed their travelling. This is probably a pretty good idea for the phone version because speed
   can be a bit hard to control. I wonder if it should be added to the PC version."
@@ -1092,8 +1092,9 @@ Implemented 2026-12-05:
 ## ISS-013: On Windows, you can't click a ship to target it as on the phone
 
 - **Type:** Change request
-- **Status:** Fixed (awaiting verification). Approved 2026-12-05 as proposed ("approve ISS-013 and make the change.
-  after the change, check game balance."); implemented 2026-12-05.
+- **Status:** Closed 2026-12-05, verified by the owner on Windows ("It's fixed"), with the owner's revision to the
+  torpedo controls (below); released in v1.3.0. Approved 2026-12-05 ("approve ISS-013 and make the change. after the
+  change, check game balance."); implemented 2026-12-05.
 - **Reported:** 2026-12-05 by the owner: "Allow the same rules for navigating and targeting enemy ships for the player in
   the app as in the web app version."
 - **Related:** ISS-010 (targeting on the phone), ISS-012 (orbit assist shared by both versions).

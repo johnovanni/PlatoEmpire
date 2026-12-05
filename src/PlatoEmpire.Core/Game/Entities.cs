@@ -55,6 +55,8 @@ public sealed class Ship
     public bool Stranded;     // no friendly planet to respawn at
 
     public Planet? Orbiting;
+    /// <summary>The planet this ship is heading in to orbit after an orbit request (ISS-012), or null.</summary>
+    public Planet? OrbitApproach;
     public double OrbitAngle;
     public double OrbitDist;
     public OrbitAction Action;

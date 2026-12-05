@@ -11,6 +11,12 @@ public sealed class GameWorld
     public const int TicksPerSecond = 30;
     public const double OrbitRadius = 130;
     public const double OrbitEnterRange = 280;
+    /// <summary>How close a planet must be for an orbit request to head in to it: twice orbit range, leaving room
+    /// to slow down (ISS-012).</summary>
+    public const double OrbitApproachRange = OrbitEnterRange * 2;
+    /// <summary>Speed while heading in to orbit: slow enough to enter orbit (warp 3 or less).</summary>
+    public const double OrbitApproachWarp = 2;
+    const double OrbitMaxWarp = 3.01;
     public const double OrbitAngularSpeed = 1.0;   // degrees per tick
     public const double ShipRadius = 22;
     public const double TorpedoHitRadius = ShipRadius + 6;  // a torpedo hits when its centre comes this close to a ship
@@ -180,10 +186,17 @@ public sealed class GameWorld
 
     // ------------------------------------------------------------------ commands
 
-    public void SetCourse(Ship s, double deg) => s.DesiredHeading = Geo.Norm(deg);
+    /// <summary>Sets a ship's course; cancels heading in to orbit.</summary>
+    public void SetCourse(Ship s, double deg)
+    {
+        s.OrbitApproach = null;
+        s.DesiredHeading = Geo.Norm(deg);
+    }
 
+    /// <summary>Sets a ship's speed (leaving orbit if above 0); cancels heading in to orbit.</summary>
     public void SetWarp(Ship s, double warp)
     {
+        s.OrbitApproach = null;
         s.DesiredWarp = Math.Clamp(warp, 0, s.Stats.MaxWarp);
         if (s.DesiredWarp > 0 && s.Orbiting != null) LeaveOrbit(s);
     }
@@ -277,9 +290,10 @@ public sealed class GameWorld
         var p = Planets.MinBy(pl => (pl.Pos - s.Pos).LengthSquared)!;
         double d = (p.Pos - s.Pos).Length;
         if (d > OrbitEnterRange) { Notify(s, "No planet close enough to orbit."); return false; }
-        if (s.Warp > 3.01) { Notify(s, "Too fast to orbit - slow to warp 3 or less."); return false; }
+        if (s.Warp > OrbitMaxWarp) { Notify(s, "Too fast to orbit - slow to warp 3 or less."); return false; }
 
         s.Orbiting = p;
+        s.OrbitApproach = null;
         s.OrbitAngle = Geo.AngleOf(s.Pos - p.Pos);
         s.OrbitDist = d;
         s.Warp = 0;
@@ -288,6 +302,48 @@ public sealed class GameWorld
         s.ActionTimer = 0;
         Notify(s, $"Standard orbit of {p.Name} ({OwnerName(p)}, {p.Armies} armies).");
         return true;
+    }
+
+    /// <summary>The planet an orbit request would go to: the nearest one within <see cref="OrbitApproachRange"/>, for
+    /// a living ship not already in orbit; otherwise null.</summary>
+    public Planet? OrbitCandidate(Ship s)
+    {
+        if (!s.Alive || s.Orbiting != null) return null;
+        var p = Planets.MinBy(pl => (pl.Pos - s.Pos).LengthSquared)!;
+        return (p.Pos - s.Pos).Length <= OrbitApproachRange ? p : null;
+    }
+
+    /// <summary>
+    /// The player's orbit command (O on Windows, ORBIT on the phone; ISS-012). Enters orbit at once when close enough
+    /// and at warp 3 or less, exactly as <see cref="EnterOrbit"/>. Otherwise, if a planet is within
+    /// <see cref="OrbitApproachRange"/>, turns toward it at warp 2 and enters orbit on arrival; changing course or
+    /// warp cancels that. With no planet near, explains why it can't orbit. The orbit rule itself is unchanged.
+    /// Returns true if the ship is in orbit or heading in.
+    /// </summary>
+    public bool RequestOrbit(Ship s)
+    {
+        if (!s.Alive) return false;
+        if (s.Orbiting != null) return true;
+        var p = OrbitCandidate(s);
+        if (p == null || ((p.Pos - s.Pos).Length <= OrbitEnterRange && s.Warp <= OrbitMaxWarp))
+            return EnterOrbit(s);   // enters orbit, or posts the reason it can't
+
+        s.DesiredHeading = Geo.AngleOf(p.Pos - s.Pos);
+        s.DesiredWarp = Math.Min(OrbitApproachWarp, s.Stats.MaxWarp);
+        if (s.OrbitApproach != p) Notify(s, $"Heading in to orbit {p.Name}.");
+        s.OrbitApproach = p;
+        return true;
+    }
+
+    void ContinueOrbitApproach(Ship s)
+    {
+        if (s.OrbitApproach is not { } p) return;
+        if (!s.Alive || s.Orbiting != null) { s.OrbitApproach = null; return; }
+        var toPlanet = p.Pos - s.Pos;
+        if (toPlanet.Length <= OrbitEnterRange && s.Warp <= OrbitMaxWarp)
+            EnterOrbit(s);
+        else
+            s.DesiredHeading = Geo.AngleOf(toPlanet);   // keep heading for it as the ship turns
     }
 
     public void SetAction(Ship s, OrbitAction a)
@@ -334,6 +390,7 @@ public sealed class GameWorld
 
         foreach (var s in Ships) s.Brain?.Update();
         foreach (var s in Ships) UpdateShip(s);
+        foreach (var s in Ships) ContinueOrbitApproach(s);
         UpdateTorpedoes();
         UpdatePlanets();
 
@@ -734,7 +791,7 @@ public sealed class GameWorld
                     : $"The {plural} conquered {held} of {Planets.Count} worlds.");
     }
 
-    void End(GameResult result, string reason)
+    internal void End(GameResult result, string reason)
     {
         Result = result;
         EndReason = reason;

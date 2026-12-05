@@ -276,6 +276,8 @@ function openSetup() {
     showChoices();
 }
 
+let gameOverShown = false;   // the VICTORY/DEFEAT screen has been shown for the current game
+
 function startGame() {
     try { localStorage.setItem(SETUP_KEY, JSON.stringify(choice)); } catch { /* not saved; fine */ }
     game.NewGame(choice.race, choice.rivals, choice.ships, choice.allies, choice.conquest, choice.fleet, choice.difficulty);
@@ -283,8 +285,10 @@ function startGame() {
     tapMark = null;
     maxWarpSeen = 0;
     messages.length = 0;
+    gameOverShown = false;
+    el('gameover').hidden = true;
     el('setup').hidden = true;
-    setPaused(false);
+    setPaused(false);   // also hides the pause menu
 }
 
 /** Keeps a touch's events coming to the element it started on, even if the finger slides off. */
@@ -588,7 +592,10 @@ function updateHud(s) {
     if (html !== shownMessages) { el('messages').innerHTML = html; shownMessages = html; }
 
     const result = h[H.result];
-    if (result !== 0 && el('gameover').hidden) {
+    // Shown once when a game ends, never over the setup screen (ISS-011: the finished game keeps reporting its
+    // result while the setup screen is open, which used to bring this screen back in front of the next game).
+    if (result !== 0 && !gameOverShown && el('setup').hidden) {
+        gameOverShown = true;
         el('gameoverTitle').textContent = result === 1 ? 'VICTORY' : 'DEFEAT';
         el('gameoverText').textContent = result === 1 ? 'The galaxy is yours.' : 'Your empire has fallen.';
         el('gameover').hidden = false;

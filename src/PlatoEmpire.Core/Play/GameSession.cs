@@ -66,7 +66,6 @@ public sealed class GameSession
         while (accumulator >= StepSeconds)
         {
             World.Step();
-            ApproachOrbit();
             accumulator -= StepSeconds;
             steps++;
         }
@@ -81,8 +80,7 @@ public sealed class GameSession
     public void SteerToward(double x, double y)
     {
         if (!Me.Alive) return;
-        orbitRequested = null;
-        World.SetCourse(Me, AngleTo(x, y));
+        World.SetCourse(Me, AngleTo(x, y));   // also cancels heading in to orbit
         if (Me.DesiredWarp == 0 && Me.Orbiting == null) World.SetWarp(Me, Math.Min(4, Me.Stats.MaxWarp));
     }
 
@@ -141,73 +139,26 @@ public sealed class GameSession
         return World.FirePhaser(Me, angle);
     }
 
-    public void SetWarp(double warp)
-    {
-        orbitRequested = null;
-        World.SetWarp(Me, warp);
-    }
+    public void SetWarp(double warp) => World.SetWarp(Me, warp);   // also cancels heading in to orbit
 
     public void ToggleShields() => World.SetShields(Me, !Me.ShieldsUp);
 
     // ------------------------------------------------------------------ planets and cloak (ISS-008 stage 3)
 
-    /// <summary>How close a planet must be for the ORBIT button to appear: about twice the distance at which a ship
-    /// can enter orbit, so there's room to slow down on the way in.</summary>
-    public const double OrbitApproachRange = GameWorld.OrbitEnterRange * 2;
+    /// <summary>How close a planet must be for the ORBIT button to appear (<see cref="GameWorld.OrbitApproachRange"/>).</summary>
+    public const double OrbitApproachRange = GameWorld.OrbitApproachRange;
 
-    /// <summary>Warp used while heading in to orbit: slow enough to enter orbit (warp 3 or less).</summary>
-    public const double OrbitApproachWarp = 2;
+    /// <summary>Warp used while heading in to orbit (<see cref="GameWorld.OrbitApproachWarp"/>).</summary>
+    public const double OrbitApproachWarp = GameWorld.OrbitApproachWarp;
 
-    Planet? orbitRequested;
-
-    /// <summary>The planet ORBIT would go to: the nearest one within <see cref="OrbitApproachRange"/>, while the
-    /// player's ship is alive and not already in orbit.</summary>
-    public Planet? OrbitCandidate
-    {
-        get
-        {
-            if (!Me.Alive || Me.Orbiting != null) return null;
-            var p = World.Planets.MinBy(pl => (pl.Pos - Me.Pos).LengthSquared)!;
-            return (p.Pos - Me.Pos).Length <= OrbitApproachRange ? p : null;
-        }
-    }
+    /// <summary>The planet ORBIT would go to, or null (<see cref="GameWorld.OrbitCandidate"/>).</summary>
+    public Planet? OrbitCandidate => World.OrbitCandidate(Me);
 
     /// <summary>True while the ship is heading in to orbit after ORBIT was tapped.</summary>
-    public bool OrbitRequested => orbitRequested != null;
+    public bool OrbitRequested => Me.OrbitApproach != null;
 
-    /// <summary>
-    /// The ORBIT button. Enters orbit at once if the game allows it (close enough, warp 3 or less). Otherwise, if a
-    /// planet is near, steers toward it at warp 2 and enters orbit on arrival; steering elsewhere or changing warp
-    /// cancels that. With no planet near, the game explains why it can't orbit.
-    /// </summary>
-    public void Orbit()
-    {
-        if (!Me.Alive || Me.Orbiting != null) return;
-        var p = OrbitCandidate;
-        if (p == null || ((p.Pos - Me.Pos).Length <= GameWorld.OrbitEnterRange && Me.Warp <= 3.01))
-        {
-            World.EnterOrbit(Me);   // enters orbit, or posts the reason it can't
-            orbitRequested = null;
-            return;
-        }
-        orbitRequested = p;
-        World.SetCourse(Me, Geo.AngleOf(p.Pos - Me.Pos));
-        World.SetWarp(Me, Math.Min(OrbitApproachWarp, Me.Stats.MaxWarp));
-    }
-
-    void ApproachOrbit()
-    {
-        if (orbitRequested is not { } p) return;
-        if (!Me.Alive || Me.Orbiting != null) { orbitRequested = null; return; }
-        var toPlanet = p.Pos - Me.Pos;
-        if (toPlanet.Length <= GameWorld.OrbitEnterRange && Me.Warp <= 3.01)
-        {
-            orbitRequested = null;
-            World.EnterOrbit(Me);
-            return;
-        }
-        World.SetCourse(Me, Geo.AngleOf(toPlanet));   // keep heading for it as the ship turns
-    }
+    /// <summary>The ORBIT button: see <see cref="GameWorld.RequestOrbit"/>, shared with the Windows O key.</summary>
+    public void Orbit() => World.RequestOrbit(Me);
 
     /// <summary>The BOMB, BEAM UP and BEAM DOWN buttons, while in orbit. Tapping the one in progress stops it;
     /// the game explains when one can't be done (own planet, bays full, no armies aboard...).</summary>

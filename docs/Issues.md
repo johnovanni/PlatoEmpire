@@ -21,6 +21,8 @@ classes in `tests/PlatoEmpire.Tests`.
 | [ISS-008](#iss-008-the-game-cant-be-played-on-a-phone) | The game can't be played on a phone | Change request | Approved (stage 3 of 4 in progress) |
 | [ISS-009](#iss-009-phone-controls-can-be-lost-when-the-screen-size-changes) | Phone controls can be lost when the screen size changes | Bug | Closed |
 | [ISS-010](#iss-010-on-the-phone-you-can-only-fire-where-youre-steering) | On the phone, you can only fire where you're steering | Change request | Closed |
+| [ISS-011](#iss-011-on-the-phone-a-new-game-opens-on-the-last-games-winlose-screen) | On the phone, a new game opens on the last game's Win/Lose screen | Bug | Fixed (awaiting verification) |
+| [ISS-012](#iss-012-on-windows-orbiting-at-speed-just-says-too-fast) | On Windows, orbiting at speed just says "too fast" | Change request | Fixed (awaiting verification) |
 
 ---
 
@@ -924,3 +926,163 @@ Implemented 2026-12-04:
   out of sight; the snapshot reports the target. All 286 tests pass.
 - **Checked** in the built-in browser with simulated taps: tapping an enemy targeted it and the status panel showed
   it; a tap on empty space then steered north and kept the target; torpedoes fired at it.
+
+---
+
+## ISS-011: On the phone, a new game opens on the last game's Win/Lose screen
+
+- **Type:** Bug
+- **Status:** Fixed (awaiting verification). Approved and fixed 2026-12-05.
+- **Reported:** 2026-12-05 by the owner, playing stage 3 part 1 of ISS-008 on the iPhone: "when a game finishes and you
+  try to start a new game, you get the same Win/Lose screen immediately. If you start again after that, it plays
+  normally."
+- **Related:** ISS-008 stage 3 (setup screen, added 2026-12-04).
+
+### Problem
+
+After a game ends, tapping NEW GAME on the VICTORY/DEFEAT screen opens the setup screen, but tapping ENGAGE shows
+the same VICTORY/DEFEAT screen again instead of the new game. Tapping NEW GAME and ENGAGE a second time works.
+
+### Cause
+
+In `src/PlatoEmpire.Web/wwwroot/js/game.js`:
+
+1. `updateHud` shows the VICTORY/DEFEAT screen on every frame where the game has a result and the screen is hidden
+   (`if (result !== 0 && el('gameover').hidden)`).
+2. NEW GAME (`openSetup`) hides that screen and opens the setup screen, but the finished game stays the current game
+   until ENGAGE is tapped. The page keeps drawing frames behind the setup screen, the finished game still reports
+   its result, so the next frame shows the VICTORY/DEFEAT screen again, hidden behind the setup screen.
+3. ENGAGE (`startGame`) starts the new game and closes the setup screen but never hides the VICTORY/DEFEAT screen,
+   which is then in front of the new game.
+
+The second attempt works because by then the current game is the new one, which has no result, so the screen isn't
+shown again while setup is open.
+
+This came in with the setup screen (stage 3 part 1). Before that, NEW GAME started the new game immediately.
+
+### Affected
+
+- `src/PlatoEmpire.Web/wwwroot/js/game.js`: `updateHud`, `startGame`.
+- Not the Windows version, which has its own game-over handling.
+
+### Tests
+
+- **No test fails.** **Test gap:** the page's own logic (which screen is showing) has no automated tests; the C#
+  tests cover only the game session. Stage 3 checks in the built-in browser didn't play a game to the end, because
+  there's no quick way to finish one.
+
+### Proposed fix
+
+1. **Show the VICTORY/DEFEAT screen once per game:** remember that it has been shown for the current game, and reset
+   that when a new game starts, instead of re-showing it whenever it's hidden. Never show it while the setup screen
+   is open.
+2. **ENGAGE also hides the VICTORY/DEFEAT screen** (and the pause menu), so a new game always starts with a clear
+   screen.
+3. **A way to finish a game quickly for checking:** a development-only command (`ForceResult`, present only in
+   Debug builds, never in the published site) that ends the current game as a victory or defeat. Used to reproduce
+   the bug in the built-in browser before the fix and confirm it's gone after: finish a game, NEW GAME, ENGAGE, and
+   check the new game is playing; repeat for both victory and defeat, and for NEW GAME from the pause menu.
+
+### Acceptance
+
+- After a victory or a defeat, NEW GAME then ENGAGE starts the new game on the first try, on the owner's iPhone.
+- The VICTORY/DEFEAT screen still appears when a game ends, and only then.
+
+### Resolution
+
+Fixed 2026-12-05:
+
+- **`game.js`:** the VICTORY/DEFEAT screen is shown once per game (a flag reset when ENGAGE starts the next game)
+  and never while the setup screen is open; ENGAGE also hides it, and the pause menu, before the new game starts.
+- **`ForceResult(victory)`** in `GameInterop.cs`, compiled only in Debug builds (`#if DEBUG`), ends the current game
+  at once. To reach the game's end-of-game code, `GameWorld.End` is now `internal` (was `private`) and the core lets
+  the web project see its internals, as it already did for the tests. Checked that the published (Release) build
+  doesn't contain it.
+- **Reproduced first** in the built-in browser: after a forced victory, NEW GAME then ENGAGE left the VICTORY screen
+  in front of the new game (which was running, with no result). A second, forced defeat still said "VICTORY": the old
+  screen had never been hidden, so it was never updated.
+- **Checked after the fix:** forced victory, then two forced defeats in a row, then NEW GAME from the pause menu.
+  Each time the end screen showed the right result, nothing was hidden behind the setup screen, and after ENGAGE the
+  new game was running with no end screen or pause menu showing. All 296 tests pass.
+- **Test gap remains:** there are still no automated tests for the page's own screen logic; the browser check above
+  is manual.
+
+---
+
+## ISS-012: On Windows, orbiting at speed just says "too fast"
+
+- **Type:** Change request
+- **Status:** Fixed (awaiting verification). Approved 2026-12-05 ("Log it, then make the change. We'll push both
+  fixes at the same time."); implemented 2026-12-05.
+- **Reported:** 2026-12-05 by the owner, after playing the phone version: "I notice that the player can orbit
+  regardless of the speed their travelling. This is probably a pretty good idea for the phone version because speed
+  can be a bit hard to control. I wonder if it should be added to the PC version."
+- **Related:** ISS-008 stage 3 (the phone's ORBIT button).
+
+### Problem
+
+On the phone, ORBIT works at any speed: if the ship is too fast or not yet close enough, it heads for the planet,
+slows to warp 2 and enters orbit on arrival. On Windows, pressing O (or typing `orbit`) when faster than warp 3 only
+posts "Too fast to orbit - slow to warp 3 or less", and outside orbit range "No planet close enough to orbit", so the
+player has to slow down by hand, often in the middle of a fight. The two versions behave differently for the same
+command.
+
+### Cause
+
+The approach was written for the phone only, in `GameSession` (`src/PlatoEmpire.Core/Play`), which the Windows game
+doesn't use. Windows calls `GameWorld.EnterOrbit` directly, which enforces the rule but doesn't help reach it.
+
+### Affected
+
+- `src/PlatoEmpire.Core/Game/GameWorld.cs`, `Entities.cs`: the approach moves into the game rules, for any ship.
+- `src/PlatoEmpire.Core/Play/GameSession.cs`: uses the shared approach instead of its own.
+- `src/PlatoEmpire/MainWindow.xaml.cs`: the O key and the `orbit` command; the status line; help text.
+- Not affected: bots (they slow down and orbit on their own and don't use the approach), so seeded results and
+  balance are unchanged.
+
+### Tests
+
+- **No test fails.** The phone's approach is tested through `GameSessionTests`; nothing tests it for the Windows
+  game, since it doesn't exist there.
+
+### Proposed fix (approved)
+
+1. **Move the approach into the game rules** (`GameWorld.RequestOrbit`): if the ship is close enough (280) and at warp
+   3 or less, it enters orbit at once, exactly as now. If a planet is within twice orbit range (560), the ship turns
+   toward it, slows to warp 2, and enters orbit when it arrives, with a message ("Heading in to orbit Vulcan.").
+   Otherwise the game explains, as now, that no planet is close enough. **The orbit rule itself is unchanged:** a
+   ship still enters orbit only within 280 and at warp 3 or less.
+2. **Cancelling:** changing warp or course (keys, typed commands, clicking the map) cancels the approach, as on the
+   phone; so does the ship being destroyed.
+3. **Windows:** the O key and the `orbit` command use it. The status line says "NEAR VULCAN - PRESS O TO ORBIT"
+   within 560 and "HEADING IN TO ORBIT VULCAN" during the approach. Help text updated.
+4. **Phone:** `GameSession` uses the same code, so both versions behave identically.
+
+### Acceptance
+
+- On Windows, pressing O near a planet at any speed ends in orbit without touching the warp keys.
+- Pressing O when already close and slow enters orbit at once, as before.
+- Changing warp or course during the approach cancels it.
+- Bots, seeded self-test results and all existing tests are unchanged; new tests cover the approach in the game rules.
+
+### Resolution
+
+Implemented 2026-12-05:
+
+- **Game rules** (`GameWorld`): `RequestOrbit(ship)` and `OrbitCandidate(ship)`, with `OrbitApproachRange` (560) and
+  `OrbitApproachWarp` (2); each ship records the planet it's heading in to (`Ship.OrbitApproach`), continued once per
+  game step. `SetCourse` and `SetWarp` cancel it, and so does the ship being destroyed or entering orbit.
+  `EnterOrbit` and its rule (within 280, warp 3 or less) are unchanged.
+- **Windows:** the O key and the `orbit` command call `RequestOrbit`. The status line says "NEAR VULCAN - PRESS O TO
+  ORBIT" within 560 and "HEADING IN TO ORBIT VULCAN" during the approach; the game posts "Heading in to orbit
+  Vulcan." Help: "O works at any speed near a planet: the ship heads in at warp 2 and enters orbit."
+- **Phone:** `GameSession.Orbit`, `OrbitCandidate` and `OrbitRequested` now use the shared code instead of their
+  own copy, so both versions behave the same; the phone also shows the "Heading in to orbit" message now.
+- **Docs:** `original-vs-recreation.md` lists the orbit assist among the additions.
+- **New tests** (`OrbitTests`, 8): close and slow enters at once; heading in and arriving from three starting
+  situations (in range but at warp 8, stopped at 500, at warp 6 from 540); no planet near explains and changes
+  nothing; changing course or warp cancels; being destroyed cancels; bots never use it (a 60-second game with 3
+  rival empires and allies). The existing phone orbit tests in `GameSessionTests` pass unchanged. All 304 tests pass.
+- **Bots unchanged:** the seeded `--races` (6.4 / 6.3 / 6.6 / 4.8 worlds) and `--difficulty` (rival wins 0, 2, 6, 11,
+  13 of 16) runs reproduce the earlier results exactly.
+

@@ -23,6 +23,7 @@ public partial class MainWindow : Window
         "  Left/Right ............ turn course 15 degrees\n" +
         "  S shields   O orbit planet   B bomb   U beam armies up   D beam armies down\n" +
         "  C cloak (Romulans only)\n" +
+        "  O works at any speed near a planet: the ship heads in at warp 2 and enters orbit.\n" +
         "  + / - (or keypad) ..... zoom, as does the mouse wheel\n" +
         "  Click the galaxy map .. set a long-range course\n" +
         "  [ / ] ................. enemy difficulty      ESC or PAUSE key ... pause / resume\n" +
@@ -303,7 +304,8 @@ public partial class MainWindow : Window
         {
             var near = world.Planets.MinBy(pl => (pl.Pos - me.Pos).LengthSquared)!;
             double d = (near.Pos - me.Pos).Length;
-            status = d < GameWorld.OrbitEnterRange ? $"IN RANGE OF {near.Name.ToUpperInvariant()} - PRESS O TO ORBIT" :
+            status = me.OrbitApproach is { } approach ? $"HEADING IN TO ORBIT {approach.Name.ToUpperInvariant()}" :
+                     d <= GameWorld.OrbitApproachRange ? $"NEAR {near.Name.ToUpperInvariant()} - PRESS O TO ORBIT" :
                      me.DesiredWarp == 0 ? "ALL STOP - PRESS 1-9 FOR WARP" : $"NEAREST WORLD {near.Name.ToUpperInvariant()} @ {d:0}";
         }
         if (me.Cloaked) status += "   [CLOAKED]";
@@ -459,7 +461,7 @@ public partial class MainWindow : Window
                 world.SetShields(me, !me.ShieldsUp);
                 break;
             case Key.O:
-                world.EnterOrbit(me);
+                world.RequestOrbit(me);
                 break;
             case Key.B:
                 world.SetAction(me, OrbitAction.Bomb);
@@ -533,7 +535,7 @@ public partial class MainWindow : Window
                 world.SetShields(me, parts.Length > 1 ? parts[1] is "up" or "on" : !me.ShieldsUp);
                 break;
             case "o" or "orbit":
-                world.EnterOrbit(me);
+                world.RequestOrbit(me);
                 break;
             case "b" or "bomb":
                 world.SetAction(me, OrbitAction.Bomb);

@@ -205,4 +205,100 @@ public class OrbitTests
 
         Assert.Equal(6, p.Armies);
     }
+
+    // ------------------------------------------------------------------ orbit requests (ISS-012)
+
+    /// <summary>Puts the player east of one of its colonies, moving north at the given warp.</summary>
+    static (GameWorld w, Ship me, Planet p) NearColony(double distance, double warp)
+    {
+        var w = TestWorld.Quiet();
+        var p = TestWorld.ColonyOf(w, w.PlayerTeam);
+        TestWorld.Park(w.Player, p.Pos + new Vector(distance, 0), heading: 0);
+        w.Player.Warp = w.Player.DesiredWarp = warp;
+        return (w, w.Player, p);
+    }
+
+    [Fact]
+    public void An_orbit_request_when_close_and_slow_enters_orbit_at_once()
+    {
+        var (w, me, p) = NearColony(200, warp: 2);
+
+        Assert.True(w.RequestOrbit(me));
+
+        Assert.Same(p, me.Orbiting);
+        Assert.Null(me.OrbitApproach);
+    }
+
+    [Theory]
+    [InlineData(200, 8)]   // in range but too fast
+    [InlineData(500, 0)]   // stopped, out of range
+    [InlineData(540, 6)]   // out of range and fast
+    public void An_orbit_request_near_a_planet_heads_in_slows_down_and_enters_orbit(double distance, double warp)
+    {
+        var (w, me, p) = NearColony(distance, warp);
+
+        Assert.True(w.RequestOrbit(me));
+        Assert.Null(me.Orbiting);   // not yet: the orbit rule is unchanged
+        Assert.Same(p, me.OrbitApproach);
+        Assert.Equal(GameWorld.OrbitApproachWarp, me.DesiredWarp);
+        Assert.Contains(w.Messages, m => m.Text == $"Heading in to orbit {p.Name}.");
+
+        TestWorld.Run(w, 30 * GameWorld.TicksPerSecond);
+
+        Assert.Same(p, me.Orbiting);
+        Assert.Null(me.OrbitApproach);
+    }
+
+    [Fact]
+    public void An_orbit_request_with_no_planet_near_explains_why()
+    {
+        var w = TestWorld.Quiet();
+        TestWorld.Park(w.Player, TestWorld.DeepSpace(w));
+        w.Player.Warp = w.Player.DesiredWarp = 5;
+
+        Assert.False(w.RequestOrbit(w.Player));
+
+        Assert.Null(w.Player.OrbitApproach);
+        Assert.Equal(5, w.Player.DesiredWarp);
+        Assert.Contains(w.Messages, m => m.Text.Contains("No planet close enough"));
+    }
+
+    [Fact]
+    public void Changing_course_or_warp_cancels_heading_in_to_orbit()
+    {
+        var (w, me, _) = NearColony(500, warp: 8);
+        w.RequestOrbit(me);
+        w.SetCourse(me, 180);
+        Assert.Null(me.OrbitApproach);
+
+        w.RequestOrbit(me);
+        w.SetWarp(me, 7);
+        Assert.Null(me.OrbitApproach);
+
+        TestWorld.Run(w, 10 * GameWorld.TicksPerSecond);
+        Assert.Null(me.Orbiting);
+    }
+
+    [Fact]
+    public void Being_destroyed_cancels_heading_in_to_orbit()
+    {
+        var (w, me, _) = NearColony(500, warp: 8);
+        w.RequestOrbit(me);
+
+        w.ApplyDamage(me, 10000, TestWorld.Enemy(w), null);
+        TestWorld.Run(w, 1);
+
+        Assert.Null(me.OrbitApproach);
+    }
+
+    [Fact]
+    public void Bots_never_use_orbit_requests()
+    {
+        var w = TestWorld.Create(s => { s.Opponents = 3; s.ShipsPerEmpire = 4; s.AlliedBots = 3; });
+        for (int t = 0; t < 60 * GameWorld.TicksPerSecond; t++)
+        {
+            w.Step();
+            Assert.DoesNotContain(w.Ships, s => s.OrbitApproach != null);
+        }
+    }
 }

@@ -104,6 +104,9 @@ Status key: ✅ matches the original · ⚠️ partly matches · ❌ differs fro
 - **Conquest share** win condition (60/75/90% held for 30 seconds), as an alternative to taking every planet.
 - **Grow & shrink fleets** (optional): fleet size follows the worlds an empire holds.
 - **Mouse control**, a galaxy map you can click, and zoom.
+- **Orbit assist** (ISS-012): ordering orbit near a planet (O, or ORBIT on the phone) while too fast or not yet
+  close enough turns the ship toward the planet, slows it to warp 2 and enters orbit on arrival. Orbit itself still
+  needs warp 3 or less within 280 units; only the slowing down is automatic.
 - **Bots steering away from the galaxy edge.**
 - **Race doctrines for bots** (ISS-001): each race's bots play to their ship's strengths. Federation: steady line;
   Klingon: aggressive hunter; Romulan: ambush and siege; Orion: raider and transport.

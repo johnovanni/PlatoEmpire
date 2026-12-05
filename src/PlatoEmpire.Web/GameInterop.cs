@@ -96,4 +96,12 @@ public static partial class GameInterop
 
     [JSExport]
     public static void ToggleCloak() => session.ToggleCloak();
+
+#if DEBUG
+    /// <summary>Development only, never in the published site: ends the current game at once, so the end-of-game
+    /// screens can be checked in a browser without playing a whole game (ISS-011).</summary>
+    [JSExport]
+    public static void ForceResult(bool victory) =>
+        session.World.End(victory ? GameResult.Victory : GameResult.Defeat, "Ended for testing.");
+#endif
 }
